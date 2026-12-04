@@ -2,9 +2,23 @@ import React, { useMemo } from "react";
 import {
   RefreshCw,
   ArrowRight,
+  Globe2,
+  AlertTriangle,
+  ShieldCheck,
+  Clock,
+  BarChart2,
+  Folder,
+  ChevronDown,
 } from "lucide-react";
 import Visualizations from "../../Visualizations.jsx";
 import { formatTime } from "../../formatters.js";
+import {
+  deriveSiteStatuses,
+  isCrawlFailed,
+  scanHasIndications,
+  scanHasTechnicalObstacles,
+} from "./siteStatus.js";
+import { describeCrawlError, extractPageIssues } from "./scanHelpers.js";
 import {
   PageHeader,
   Button,
@@ -71,20 +85,136 @@ export function OverviewPage({
     }
   };
 
-  // Count failed scans for condition banner
-  const failedScansCount = useMemo(() => {
-    return (history || []).filter(
-      (s) => s.crawlStatus === "failed" || s.status === "failed"
-    ).length;
-  }, [history]);
+  // Hitung status operasional terkini dari pemindaian terbaru setiap situs
+  const derivedMetrics = useMemo(() => {
+    return deriveSiteStatuses(sites, history);
+  }, [sites, history]);
 
-  // Condition banner: danger if indications exist, warning if failed scans exist, else null
+  // Gunakan derived metrics dari sites & history; bila 0 atau tidak cocok (mis. mock/prop eksplisit), fallback ke prop
+  const effectiveTotal =
+    sites.length > 0
+      ? derivedMetrics.counts.total
+      : (totalSites || 0);
+
+  const effectiveIndicated =
+    derivedMetrics.counts.terindikasi > 0
+      ? derivedMetrics.counts.terindikasi
+      : (sitesWithIndications || 0);
+
+  const effectiveClean =
+    sites.length > 0 && !(sitesWithIndications > 0 && derivedMetrics.counts.terindikasi === 0)
+      ? derivedMetrics.counts.bebas
+      : Math.max(0, effectiveTotal - effectiveIndicated);
+
+  const effectiveUnchecked =
+    sites.length > 0
+      ? derivedMetrics.counts.belumDiperiksa
+      : 0;
+
+  // Kumpulkan semua pemindaian yang gagal atau mengalami kendala teknis beserta penyebabnya
+  const problematicScans = useMemo(() => {
+    const list = [];
+    for (const scan of history || []) {
+      if (!scan) continue;
+      if (isCrawlFailed(scan)) {
+        const rawErr = scan.crawlMetadata?.error || scan.crawl?.error || scan.error || null;
+        const httpStatus =
+          typeof scan.httpStatus === "number"
+            ? scan.httpStatus
+            : typeof scan.crawl?.status === "number"
+              ? scan.crawl.status
+              : null;
+        const info = describeCrawlError(rawErr, httpStatus);
+        list.push({
+          id: scan.id,
+          url: scan.url || "",
+          tag: info.httpStatus ? `HTTP ${info.httpStatus}` : info.code,
+          title: info.title,
+          message: info.message,
+          isFailed: true,
+        });
+      } else if (scanHasTechnicalObstacles(scan)) {
+        const issues = extractPageIssues(historyToPage ? historyToPage(scan) : scan);
+        const firstWarn = issues.crawlWarnings?.[0];
+        const firstFail = issues.detectorFailures?.[0];
+        list.push({
+          id: scan.id,
+          url: scan.url || "",
+          tag: firstWarn?.code || firstFail?.code || "KENDALA",
+          title:
+            firstWarn?.title ||
+            (firstFail ? `${firstFail.detector} Gagal` : "Peringatan SSL / Koneksi"),
+          message:
+            firstWarn?.message ||
+            firstFail?.message ||
+            "Ditemukan peringatan sertifikat SSL atau akses tidak standar pada situs.",
+          isFailed: false,
+        });
+      }
+    }
+    return list;
+  }, [history, historyToPage]);
+
+  const failedScansCount = useMemo(
+    () => problematicScans.filter((item) => item.isFailed).length,
+    [problematicScans],
+  );
+  const obstructedScansCount = problematicScans.length - failedScansCount;
+
+  // Condition banner: tampilkan alert terindikasi & peringatan situs gagal/terkendala beserta URL bermasalah
   const conditionBanner = useMemo(() => {
-    if (sitesWithIndications > 0) {
-      return (
+    const failedCount =
+      derivedMetrics.counts.gagal > 0 ? derivedMetrics.counts.gagal : failedScansCount;
+    const itemsWithUrl = problematicScans.filter((item) => Boolean(item.url));
+
+    const warningAlert =
+      failedCount > 0 || obstructedScansCount > 0 ? (
+        <Alert
+          tone="warning"
+          title={
+            failedCount > 0
+              ? `${failedCount} ${derivedMetrics.counts.gagal > 0 ? "situs gagal diperiksa" : "pemindaian gagal dijalankan"}`
+              : `${obstructedScansCount} situs mengalami kendala teknis`
+          }
+          action={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onNavigate && onNavigate("riwayat")}
+            >
+              Lihat riwayat &rarr;
+            </Button>
+          }
+          className="ov-condition-banner"
+        >
+          <div>
+            {failedCount > 0
+              ? "Beberapa pemeriksaan tidak dapat menyelesaikan perayapan situs target."
+              : "Beberapa situs mengembalikan peringatan SSL, redirect, atau kegagalan analisis detektor."}
+          </div>
+          {itemsWithUrl.length > 0 && (
+            <ul className="ov-banner-error-list">
+              {itemsWithUrl.slice(0, 4).map((item, idx) => (
+                <li key={item.id || idx} className="ov-banner-error-item">
+                  <strong>[{item.tag}]</strong> <code>{item.url}</code> &mdash; {item.title}:{" "}
+                  {item.message}
+                </li>
+              ))}
+              {itemsWithUrl.length > 4 && (
+                <li className="ov-banner-error-item">
+                  +{itemsWithUrl.length - 4} situs bermasalah lainnya di halaman Riwayat.
+                </li>
+              )}
+            </ul>
+          )}
+        </Alert>
+      ) : null;
+
+    if (effectiveIndicated > 0) {
+      const dangerAlert = (
         <Alert
           tone="danger"
-          title={`${sitesWithIndications} situs terindikasi pada pemindaian terbaru`}
+          title={`${effectiveIndicated} situs terindikasi pada pemindaian terbaru`}
           action={
             <Button
               variant="ghost"
@@ -99,35 +229,32 @@ export function OverviewPage({
           Ditemukan potensi konten negatif yang membutuhkan verifikasi dan tindakan lebih lanjut.
         </Alert>
       );
+      if (warningAlert) {
+        return (
+          <div className="ov-condition-stack">
+            {dangerAlert}
+            {warningAlert}
+          </div>
+        );
+      }
+      return dangerAlert;
     }
-    if (failedScansCount > 0) {
-      return (
-        <Alert
-          tone="warning"
-          title={`${failedScansCount} pemindaian gagal dijalankan`}
-          action={
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => onNavigate && onNavigate("riwayat")}
-            >
-              Lihat riwayat &rarr;
-            </Button>
-          }
-          className="ov-condition-banner"
-        >
-          Beberapa pemeriksaan tidak dapat menyelesaikan perayapan situs target.
-        </Alert>
-      );
-    }
-    return null;
-  }, [sitesWithIndications, failedScansCount, onNavigate]);
 
-  const cleanSitesCount = Math.max(0, totalSites - sitesWithIndications);
+    return warningAlert;
+  }, [
+    effectiveIndicated,
+    derivedMetrics.counts.gagal,
+    failedScansCount,
+    obstructedScansCount,
+    problematicScans,
+    onNavigate,
+  ]);
+
+  const recentScansCount = history.length > 0 ? history.length : totalScans;
 
   return (
     <div className="ov-page">
-      {/* ── 1. Page Header ── */}
+      {/* 1. Page Header */}
       <PageHeader
         title="Ringkasan"
         description="Kondisi pemantauan situs web OPD berdasarkan pemindaian terbaru."
@@ -143,6 +270,7 @@ export function OverviewPage({
             </Button>
             <Button
               variant="primary"
+              icon={BarChart2}
               onClick={() => onNavigate && onNavigate("pemeriksaan")}
             >
               Mulai pemindaian
@@ -151,51 +279,66 @@ export function OverviewPage({
         }
       />
 
-      {/* ── 2. Condition Banner (only when relevant) ── */}
+      {/* 2. Condition Banner (only when relevant) */}
       {conditionBanner}
 
-      {/* ── 3. Metrics Grid ── */}
+      {/* 3. Metrics Grid */}
       <section className="ov-metrics-grid" aria-label="Metrik Ringkasan">
         <StatCard
           label="Situs terdaftar"
-          value={historyLoading ? "—" : totalSites}
-          description="Situs OPD aktif dipantau"
+          value={historyLoading ? "—" : effectiveTotal}
+          description={
+            derivedMetrics.counts.hasActiveField && derivedMetrics.counts.active > 0
+              ? `${derivedMetrics.counts.active} aktif dipantau`
+              : "Situs OPD terdaftar"
+          }
           tone="default"
-          className="ov-stat-card"
-        />
-        <StatCard
-          label="Pemindaian terbaru"
-          value={historyLoading ? "—" : totalScans}
-          description="Dari riwayat pemeriksaan terakhir"
-          tone="default"
-          className="ov-stat-card"
+          icon={Globe2}
+          className="ov-stat-card ov-stat-card--sites"
         />
         <StatCard
           label="Situs terindikasi"
-          value={historyLoading ? "—" : sitesWithIndications}
+          value={historyLoading ? "—" : effectiveIndicated}
           description={
-            sitesWithIndications > 0
+            effectiveIndicated > 0
               ? "Perlu tindakan verifikasi"
               : "Tidak ada indikasi terdeteksi"
           }
-          tone={sitesWithIndications > 0 ? "danger" : "default"}
-          className="ov-stat-card"
+          tone={effectiveIndicated > 0 ? "danger" : "default"}
+          icon={AlertTriangle}
+          className="ov-stat-card ov-stat-card--indicated"
         />
         <StatCard
           label="Situs bebas indikasi"
-          value={historyLoading ? "—" : cleanSitesCount}
-          description="Kondisi aman dan bersih"
+          value={historyLoading ? "—" : effectiveClean}
+          description="Berdasarkan pemindaian terakhir"
           tone="default"
-          className="ov-stat-card"
+          icon={ShieldCheck}
+          className="ov-stat-card ov-stat-card--clean"
+        />
+        <StatCard
+          label="Belum diperiksa"
+          value={historyLoading ? "—" : effectiveUnchecked}
+          description="Belum dipindai atau pemindaian terakhir gagal"
+          tone="default"
+          icon={Clock}
+          className="ov-stat-card ov-stat-card--unchecked"
         />
       </section>
 
-      {/* ── 4. Charts Grid ── */}
+      {/* 4. Charts Grid */}
       <section className="ov-charts-grid" aria-label="Grafik Analitik">
         <Card className="ov-chart-card">
           <CardHeader
             title="Aktivitas pemindaian, 7 hari terakhir"
             id="ov-chart-activity-title"
+            icon={BarChart2}
+            action={
+              <div className="ov-chart-filter-select" aria-label="Filter rentang waktu">
+                <span>7 Hari</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </div>
+            }
           />
           <CardBody>
             <Visualizations
@@ -210,6 +353,7 @@ export function OverviewPage({
           <CardHeader
             title="Sebaran kategori temuan"
             id="ov-chart-distribution-title"
+            icon={Folder}
           />
           <CardBody>
             <Visualizations
@@ -221,12 +365,12 @@ export function OverviewPage({
         </Card>
       </section>
 
-      {/* ── 5. Recent Scans Table ── */}
+      {/* 5. Recent Scans Table */}
       <section className="ov-recent-scans-section" aria-label="Pemindaian Terbaru">
-        <Card className="ov-scans-card">
+        <Card padding="none" className="ov-scans-card">
           <CardHeader
             title="Pemindaian terbaru"
-            description="5 pemindaian terakhir"
+            description={`${recentScansCount} pemindaian pada riwayat terbaru`}
             action={
               history.length > 0 ? (
                 <Button
@@ -239,8 +383,8 @@ export function OverviewPage({
               ) : null
             }
           />
-          <CardBody>
-            {historyError ? (
+          {historyError ? (
+            <div className="ov-scans-alert-wrap">
               <Alert
                 tone="danger"
                 title="Gagal memuat data riwayat pemindaian"
@@ -258,120 +402,168 @@ export function OverviewPage({
               >
                 {historyError}
               </Alert>
-            ) : historyLoading ? (
-              <Table caption="Pemindaian terbaru">
-                <thead>
-                  <tr>
-                    <th scope="col">Situs</th>
-                    <th scope="col" className="ov-col-time">Waktu</th>
-                    <th scope="col" className="ov-col-source">Sumber</th>
-                    <th scope="col">Hasil</th>
-                    <th scope="col">Aksi</th>
-                  </tr>
-                </thead>
-                <TableSkeleton rows={5} cols={5} />
-              </Table>
-            ) : history.length === 0 ? (
-              <Table caption="Pemindaian terbaru">
-                <thead>
-                  <tr>
-                    <th scope="col">Situs</th>
-                    <th scope="col" className="ov-col-time">Waktu</th>
-                    <th scope="col" className="ov-col-source">Sumber</th>
-                    <th scope="col">Hasil</th>
-                    <th scope="col">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <TableEmpty
-                    colSpan={5}
-                    title="Belum ada pemindaian"
-                    description="Belum ada catatan pemindaian yang tersimpan di sistem."
-                    action={
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => onNavigate && onNavigate("pemeriksaan")}
-                      >
-                        Mulai pemindaian
-                      </Button>
-                    }
-                  />
-                </tbody>
-              </Table>
-            ) : (
-              <Table caption="Pemindaian terbaru">
-                <thead>
-                  <tr>
-                    <th scope="col">Situs</th>
-                    <th scope="col" className="ov-col-time">Waktu</th>
-                    <th scope="col" className="ov-col-source">Sumber</th>
-                    <th scope="col">Hasil</th>
-                    <th scope="col">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.slice(0, 5).map((scan) => {
-                    const { name, host } = getSiteInfo(scan.url, sites);
-                    const isFailed =
-                      scan.crawlStatus === "failed" || scan.status === "failed";
-                    const page = historyToPage ? historyToPage(scan) : scan;
-                    const summary = summarizeIndications
-                      ? summarizeIndications(page)
-                      : { total: 0 };
-                    const hasIndication = summary.total > 0;
-                    const statusKey = isFailed
-                      ? "failed"
-                      : hasIndication
-                        ? "indicated"
+            </div>
+          ) : historyLoading ? (
+            <Table caption="Pemindaian terbaru" className="ov-scans-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ov-col-site">Situs</th>
+                  <th scope="col" className="ov-col-time">Waktu</th>
+                  <th scope="col" className="ov-col-source">Sumber</th>
+                  <th scope="col" className="ov-col-result">Hasil</th>
+                  <th scope="col" className="ov-col-actions">Aksi</th>
+                </tr>
+              </thead>
+              <TableSkeleton rows={5} cols={5} />
+            </Table>
+          ) : history.length === 0 ? (
+            <Table caption="Pemindaian terbaru" className="ov-scans-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ov-col-site">Situs</th>
+                  <th scope="col" className="ov-col-time">Waktu</th>
+                  <th scope="col" className="ov-col-source">Sumber</th>
+                  <th scope="col" className="ov-col-result">Hasil</th>
+                  <th scope="col" className="ov-col-actions">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <TableEmpty
+                  colSpan={5}
+                  title="Belum ada pemindaian"
+                  description="Belum ada catatan pemindaian yang tersimpan di sistem."
+                  action={
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => onNavigate && onNavigate("pemeriksaan")}
+                    >
+                      Mulai pemindaian
+                    </Button>
+                  }
+                />
+              </tbody>
+            </Table>
+          ) : (
+            <Table caption="Pemindaian terbaru" className="ov-scans-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="ov-col-site">Situs</th>
+                  <th scope="col" className="ov-col-time">Waktu</th>
+                  <th scope="col" className="ov-col-source">Sumber</th>
+                  <th scope="col" className="ov-col-result">Hasil</th>
+                  <th scope="col" className="ov-col-actions">Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.slice(0, 5).map((scan) => {
+                  const { name, host } = getSiteInfo(scan.url, sites);
+                  const isFailed = isCrawlFailed(scan);
+                  const hasObstacle = !isFailed && scanHasTechnicalObstacles(scan);
+                  const page = historyToPage ? historyToPage(scan) : scan;
+                  const summary = summarizeIndications
+                    ? summarizeIndications(page)
+                    : { total: 0 };
+                  const hasIndication =
+                    !isFailed &&
+                    ((summarizeIndications && summary.total > 0) ||
+                      scanHasIndications(scan));
+                  const statusKey = isFailed
+                    ? "failed"
+                    : hasIndication
+                      ? "indicated"
+                      : hasObstacle
+                        ? "failed"
                         : "clean";
-                    const formattedTime = formatLocalTime(scan.scannedAt);
-                    const sourceLabel =
-                      scan.scanSource === "SCHEDULED" ? "Terjadwal" : "Manual";
 
-                    return (
-                      <TableRow
-                        key={scan.id}
-                        onRowClick={() => handleRowClick(scan.id)}
-                      >
-                        <TableCell>
-                          <div className="ov-site-info">
-                            <span className="ov-site-name">{name || "—"}</span>
-                            <span className="ov-site-host">{host || "—"}</span>
-                            <span className="ov-site-meta-mobile">
-                              {formattedTime} • {sourceLabel}
+                  let errorSummary = null;
+                  let errorFull = null;
+                  if (isFailed) {
+                    const rawErr =
+                      scan.crawlMetadata?.error || scan.crawl?.error || scan.error || null;
+                    const httpStatus =
+                      typeof scan.httpStatus === "number"
+                        ? scan.httpStatus
+                        : typeof scan.crawl?.status === "number"
+                          ? scan.crawl.status
+                          : null;
+                    if (rawErr || httpStatus !== null) {
+                      const info = describeCrawlError(rawErr, httpStatus);
+                      const tag = info.httpStatus ? `HTTP ${info.httpStatus}` : info.code;
+                      errorSummary = `${tag} - ${info.title}`;
+                      errorFull = info.message;
+                    }
+                  } else if (hasObstacle) {
+                    const issues = extractPageIssues(page);
+                    const firstWarn = issues.crawlWarnings?.[0];
+                    const firstFail = issues.detectorFailures?.[0];
+                    errorSummary =
+                      firstWarn?.title ||
+                      (firstFail ? `${firstFail.detector} Gagal` : "Peringatan SSL");
+                    errorFull = firstWarn?.message || firstFail?.message || "";
+                  }
+
+                  const formattedTime = formatLocalTime(scan.scannedAt);
+                  const sourceLabel =
+                    scan.scanSource === "SCHEDULED" ? "Terjadwal" : "Manual";
+
+                  return (
+                    <TableRow
+                      key={scan.id}
+                      onRowClick={() => handleRowClick(scan.id)}
+                      rowInteractive={false}
+                      className="ov-scans-row"
+                    >
+                      <TableCell className="ov-col-site">
+                        <div className="ov-site-info">
+                          <span className="ov-site-name">{name || "—"}</span>
+                          <span className="ov-site-host" title={host || scan.url}>
+                            {host || "—"}
+                          </span>
+                          {errorSummary && (
+                            <span className="ov-site-error" title={errorFull || errorSummary}>
+                              {errorSummary}
                             </span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="ov-col-time">
-                          <span className="ov-time-text">{formattedTime}</span>
-                        </TableCell>
-                        <TableCell className="ov-col-source">
-                          <Badge tone="neutral">{sourceLabel}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={statusKey} />
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="ov-btn-detail"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRowClick(scan.id);
-                            }}
-                          >
-                            Detail <ArrowRight size={13} aria-hidden="true" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </tbody>
-              </Table>
-            )}
-          </CardBody>
+                          )}
+                          <span className="ov-site-meta-inline">
+                            {sourceLabel} &middot; {formattedTime}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="ov-col-time">
+                        <span className="ov-time-text">{formattedTime}</span>
+                      </TableCell>
+                      <TableCell className="ov-col-source">
+                        <Badge tone={scan.scanSource === "SCHEDULED" ? "info" : "neutral"}>
+                          {sourceLabel}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="ov-col-result">
+                        <StatusBadge status={statusKey}>
+                          {!isFailed && !hasIndication && hasObstacle
+                            ? "Terkendala"
+                            : undefined}
+                        </StatusBadge>
+                      </TableCell>
+                      <TableCell className="ov-col-actions">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="ov-btn-detail"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRowClick(scan.id);
+                          }}
+                        >
+                          Detail <ArrowRight size={13} aria-hidden="true" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </tbody>
+            </Table>
+          )}
         </Card>
       </section>
     </div>

@@ -32,7 +32,7 @@ const STATUS_CONFIG = {
   },
   failed: {
     label: "Gagal",
-    tone: "danger",
+    tone: "warning",
     Icon: XCircle,
   },
   running: {
@@ -43,7 +43,7 @@ const STATUS_CONFIG = {
   },
   pending: {
     label: "Menunggu",
-    tone: "warning",
+    tone: "neutral",
     Icon: Clock,
   },
   active: {
@@ -58,15 +58,24 @@ const STATUS_CONFIG = {
   },
 };
 
+const UNKNOWN_STATUS_CONFIG = {
+  label: "Tidak diketahui",
+  tone: "neutral",
+  Icon: MinusCircle,
+};
+
 export function StatusBadge({ status = "clean", children, className = "", ...rest }) {
-  const config = STATUS_CONFIG[status] || STATUS_CONFIG.clean;
+  const config = STATUS_CONFIG[status] || UNKNOWN_STATUS_CONFIG;
+  if (!STATUS_CONFIG[status] && typeof import.meta !== "undefined" && import.meta.env?.DEV) {
+    console.warn(`[StatusBadge] Status tidak dikenal "${status}", beralih ke fallback netral.`);
+  }
   const displayText = children !== undefined ? children : config.label;
   const IconComponent = config.Icon;
 
   return (
     <Badge
       tone={config.tone}
-      className={`ui-status-badge ui-status-badge--${status} ${className}`}
+      className={`ui-status-badge ui-status-badge--${status} ui-status-badge--tone-${config.tone} ${className}`}
       {...rest}
     >
       <span className={`ui-status-badge__icon ${config.spin ? "is-spinning" : ""}`} aria-hidden="true">

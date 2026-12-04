@@ -1,6 +1,6 @@
 # Data Access Layer
 
-Package SQLite terisolasi untuk menyimpan hasil pemeriksaan. Tahap ini hanya menyediakan schema dan repository; service detector dan aggregator belum dihubungkan ke database.
+Package SQLite berbasis `better-sqlite3` untuk menyimpan daftar situs terpantau, hasil pemindaian, antrean pekerjaan latar belakang, jadwal otomatis, dan riwayat notifikasi email.
 
 ## Database
 

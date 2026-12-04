@@ -664,3 +664,86 @@ test("Pengujian Tambahan: Percobaan ulang (retry) berhasil memperbarui status ga
   assert.equal(retryAgain.reason, "ALREADY_SENT");
   assert.equal(sentMails.length, 1); // Tetap 1, tidak mengirim ulang
 });
+
+test("Email notifikasi menyertakan lokasi temuan (path, elemen HTML, baris, cuplikan, dan teks jangkar)", async () => {
+  const scan = dataAccess.scans.create(
+    sampleScanRecord({
+      url: "https://opd.sumbawakab.go.id/berita/artikel-1",
+      textDetection: {
+        success: true,
+        data: {
+          detected: true,
+          categories: [
+            {
+              category: "gambling",
+              matches: [
+                {
+                  pattern: "slot gacor",
+                  start: 18,
+                  end: 27,
+                  snippet: "Artikel berita resmi disisipi promosi slot gacor pada paragraf pembuka.",
+                  location: {
+                    url: "https://opd.sumbawakab.go.id/berita/artikel-1",
+                    path: "/berita/artikel-1",
+                    section: "Paragraf (<p>)",
+                    selector: "main > article > p",
+                    line: 42,
+                    charRange: "18-27",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      linkDetection: {
+        success: true,
+        data: {
+          detected: true,
+          links: [
+            {
+              url: "http://185.220.101.5/promo",
+              anchorText: "Hadiah Spesial",
+              location: {
+                url: "https://opd.sumbawakab.go.id/berita/artikel-1",
+                path: "/berita/artikel-1",
+                section: "Footer (<a>)",
+                selector: "footer > a",
+                line: 88,
+              },
+              indicators: [{ type: "ip_hostname", description: "Menggunakan alamat IP mentah" }],
+            },
+          ],
+        },
+      },
+    }),
+  );
+
+  const service = createNotificationService({
+    config: mockConfig,
+    notifications: dataAccess.notifications,
+    sites: dataAccess.sites,
+    scans: dataAccess.scans,
+    transporter: createMockTransporter(),
+  });
+
+  await service.notifyScanResults({
+    startUrl: scan.url,
+    records: [scan],
+    officerEmail: "petugas@sumbawakab.go.id",
+  });
+
+  assert.equal(sentMails.length, 1);
+  const { html, text } = sentMails[0];
+  assert.ok(html.includes("Lokasi Temuan:"));
+  assert.ok(html.includes("/berita/artikel-1"));
+  assert.ok(html.includes("main &gt; article &gt; p"));
+  assert.ok(html.includes("Baris HTML 42"));
+  assert.ok(html.includes("Cuplikan Konteks:"));
+  assert.ok(html.includes("Hadiah Spesial"));
+  assert.ok(html.includes("footer &gt; a"));
+
+  assert.ok(text.includes("Lokasi    :"));
+  assert.ok(text.includes("Baris HTML 42"));
+  assert.ok(text.includes("Cuplikan  :"));
+});

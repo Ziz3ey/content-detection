@@ -139,3 +139,32 @@ test("finds due schedules and deletes schedule by ID", () => {
   assert.equal(dataAccess.schedules.findById(dueSchedule.id), null);
 });
 
+test("persists custom cron and recipientEmail and computes cron nextRunAt in WITA", () => {
+  const fromDate = new Date("2026-10-30T04:10:00.000Z"); // 12:10 WITA
+  const nextCronIso = computeNextRunAt("daily", "02:00", null, null, "Asia/Makassar", fromDate, "0 */6 * * *");
+  // Next 6-hour tick in WITA is 18:00 WITA = 10:00 UTC
+  assert.equal(nextCronIso, "2026-10-30T10:00:00.000Z");
+
+  const every15Iso = computeNextRunAt("daily", "02:00", null, null, "Asia/Makassar", fromDate, "*/15 * * * *");
+  assert.equal(every15Iso, "2026-10-30T04:15:00.000Z");
+
+  const created = dataAccess.schedules.create({
+    name: "Jadwal Cron Kustom",
+    frequency: "daily",
+    cron: "0 */6 * * *",
+    recipientEmail: "Petugas@Sumbawakab.go.id ",
+  });
+
+  assert.equal(created.cron, "0 */6 * * *");
+  assert.equal(created.recipientEmail, "petugas@sumbawakab.go.id");
+
+  const updated = dataAccess.schedules.update(created.id, {
+    cron: "*/15 * * * *",
+    recipientEmail: null,
+  });
+
+  assert.equal(updated.cron, "*/15 * * * *");
+  assert.equal(updated.recipientEmail, null);
+  assert.notEqual(updated.nextRunAt, created.nextRunAt);
+});
+

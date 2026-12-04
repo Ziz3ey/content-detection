@@ -1,5 +1,5 @@
 /**
- * CONTENT DETECTION — BASE COMPONENT LIBRARY EXPORTS
+ * Sistem Pemantauan Web - Ekspor Komponen Dasar UI
  */
 
 export { Button, IconButton } from "./Button.jsx";
@@ -23,3 +23,4 @@ export {
 export { Modal, ConfirmDialog } from "./Modal.jsx";
 export { Alert, Spinner, EmptyState, PageHeader } from "./Feedback.jsx";
 export { SegmentedControl, Tabs } from "./Navigation.jsx";
+export { Menu, MenuItem, MenuDivider } from "./Menu.jsx";

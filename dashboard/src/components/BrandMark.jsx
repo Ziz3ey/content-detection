@@ -29,16 +29,19 @@ function findPemkabLogo() {
   return null;
 }
 
-export function BrandMark({ variant = "full", onDark = false, className = "" }) {
-  const pemkabLogoSrc = findPemkabLogo();
+export function BrandMark({ variant = "full", onDark = false, className = "", logoSrc }) {
+  const detectedLogoSrc = findPemkabLogo();
+  const pemkabLogoSrc = logoSrc !== undefined ? logoSrc : detectedLogoSrc;
 
   const logoElement = pemkabLogoSrc ? (
-    <img
-      src={pemkabLogoSrc}
-      alt="Lambang Pemerintah Kabupaten Sumbawa"
-      className="ui-brandmark__img"
-      height={40}
-    />
+    <span className="ui-brandmark__logo-wrap">
+      <img
+        src={pemkabLogoSrc}
+        alt="Lambang Pemerintah Kabupaten Sumbawa"
+        className="ui-brandmark__img"
+        height={40}
+      />
+    </span>
   ) : (
     <span className="ui-brandmark__monogram" aria-hidden="true">
       CD
@@ -60,7 +63,13 @@ export function BrandMark({ variant = "full", onDark = false, className = "" }) 
               </span>
             </>
           ) : (
-            <span className="ui-brandmark__compact-title">Content Detection</span>
+            <>
+              <span className="ui-brandmark__compact-title">Content Detection</span>
+              <span className="ui-brandmark__compact-subtitle">
+                <span className="ui-brandmark__agency">Diskominfotiksandi</span>
+                <span className="ui-brandmark__region">Kab. Sumbawa</span>
+              </span>
+            </>
           )}
         </div>
       )}

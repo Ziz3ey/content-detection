@@ -1,0 +1,14 @@
+{
+  "startUrl": "https://sumbawakab.go.id/",
+  "allowedHosts": [
+    "sumbawakab.go.id",
+    "www.sumbawakab.go.id",
+    "diskominfotik.sumbawakab.go.id"
+  ],
+  "maxDepth": 1,
+  "maxPages": 1,
+  "requestDelayMs": 4000,
+  "requestDelayMaxMs": 8000,
+  "requestTimeoutMs": 20000,
+  "sessionWarmup": true
+}

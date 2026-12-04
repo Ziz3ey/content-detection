@@ -39,9 +39,6 @@ export function Table({
     <div
       className={`ui-table-container ${maxHeight ? "has-max-height" : ""} ${className}`}
       style={maxHeight ? { maxHeight } : undefined}
-      role="region"
-      aria-label={caption || "Tabel Data"}
-      tabIndex={0}
       {...rest}
     >
       <table className="ui-table">
@@ -55,14 +52,16 @@ export function Table({
 export function TableRow({
   onRowClick,
   isSelected = false,
+  rowInteractive = true,
   className = "",
   children,
   ...rest
 }) {
-  const isInteractive = Boolean(onRowClick);
+  const isClickable = Boolean(onRowClick);
+  const useButtonSemantics = isClickable && rowInteractive;
 
   const handleKeyDown = (e) => {
-    if (isInteractive && (e.key === "Enter" || e.key === " ")) {
+    if (useButtonSemantics && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       onRowClick(e);
     }
@@ -72,16 +71,16 @@ export function TableRow({
     <tr
       className={[
         "ui-table__row",
-        isInteractive ? "is-clickable" : "",
+        isClickable ? "is-clickable" : "",
         isSelected ? "is-selected" : "",
         className,
       ]
         .filter(Boolean)
         .join(" ")}
       onClick={onRowClick}
-      onKeyDown={isInteractive ? handleKeyDown : undefined}
-      tabIndex={isInteractive ? 0 : undefined}
-      role={isInteractive ? "button" : undefined}
+      onKeyDown={useButtonSemantics ? handleKeyDown : undefined}
+      tabIndex={useButtonSemantics ? 0 : undefined}
+      role={useButtonSemantics ? "button" : undefined}
       {...rest}
     >
       {children}
@@ -127,7 +126,7 @@ export function TableEmpty({
           <div className="ui-table__empty-icon" aria-hidden="true">
             <Icon size={28} />
           </div>
-          <h4 className="ui-table__empty-title">{title}</h4>
+          <p className="ui-table__empty-title">{title}</p>
           {description && (
             <p className="ui-table__empty-desc">{description}</p>
           )}

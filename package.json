@@ -2,7 +2,7 @@
   "name": "content-detection",
   "version": "1.0.0",
   "private": true,
-  "description": "Inisialisasi proyek deteksi indikasi konten negatif berbasis microservices.",
+  "description": "Sistem monitoring dan deteksi indikasi konten negatif serta defacement situs web pemerintah daerah berbasis microservices.",
   "engines": {
     "node": ">=22"
   },

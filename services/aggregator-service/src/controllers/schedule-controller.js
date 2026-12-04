@@ -1,3 +1,4 @@
+const { computeNextRunAt } = require("content-detection-data-access");
 const { readJsonBody } = require("../utils/read-json-body");
 const { sendJson } = require("../utils/send-json");
 const { HttpError } = require("../utils/http-error");
@@ -33,6 +34,31 @@ function normalizeSchedulePayload(body) {
       : 1;
   }
 
+  let cron = null;
+  if (body.cron !== undefined && body.cron !== null && String(body.cron).trim() !== "") {
+    if (typeof body.cron !== "string") {
+      throw new HttpError(400, "INVALID_INPUT", "Field 'cron' harus berupa string ekspresi cron 5 ruas.");
+    }
+    cron = body.cron.trim();
+    try {
+      computeNextRunAt(frequency, timeOfDay, dayOfWeek, dayOfMonth, "Asia/Makassar", new Date(), cron);
+    } catch (error) {
+      throw new HttpError(400, "INVALID_INPUT", `Ekspresi cron tidak valid: ${error.message}`);
+    }
+  }
+
+  let recipientEmail = null;
+  if (body.recipientEmail !== undefined && body.recipientEmail !== null && String(body.recipientEmail).trim() !== "") {
+    if (typeof body.recipientEmail !== "string") {
+      throw new HttpError(400, "INVALID_INPUT", "Field 'recipientEmail' harus berupa alamat email yang valid.");
+    }
+    const trimmedEmail = body.recipientEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      throw new HttpError(400, "INVALID_INPUT", "Format email penerima tidak valid.");
+    }
+    recipientEmail = trimmedEmail;
+  }
+
   const status = body.status === "inactive" ? "inactive" : "active";
 
   let siteIds = [];
@@ -54,6 +80,8 @@ function normalizeSchedulePayload(body) {
     dayOfWeek,
     dayOfMonth,
     timezone: "Asia/Makassar",
+    cron,
+    recipientEmail,
     status,
   };
 }

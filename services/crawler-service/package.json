@@ -10,9 +10,15 @@
   "scripts": {
     "start": "node src/cli.js",
     "start:api": "node src/server.js",
+    "crawl:sumbawa": "node src/batch-crawl.js",
+    "mirror:start": "node src/mirror-server/server.js",
+    "mirror:test": "node src/mirror-server/run-test-crawl.js",
+    "mirror:test-25": "node src/batch-crawl.js --mirror",
+    "crawl:mirror": "node src/cli.js ./crawler-config.mirror.json --no-detection --output ./hasil_laporan_pengujian.json",
     "test": "node --test"
   },
   "dependencies": {
-    "cheerio": "^1.2.0"
+    "cheerio": "^1.2.0",
+    "undici": "^7.30.0"
   }
 }

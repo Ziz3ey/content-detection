@@ -3,7 +3,7 @@ const { readFile } = require("node:fs");
 const { extname, join } = require("node:path");
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
-const ROOT = join(process.cwd(), "local-test-site");
+const ROOT = join(__dirname, "local-test-site");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",

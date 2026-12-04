@@ -12,6 +12,13 @@ data/*.sqlite-*
 data/*.db
 
 *.log
+hasil_data.json
+hasil_live*.json
+hasil_laporan_pengujian*.json
+hasil_crawling_sumbawa/
+hasil_crawling_sumbawa_lengkap.json
+hasil_crawling_mirror_25_situs/
+services/crawler-service/mirror-html/*/*
 
 .DS_Store
 Thumbs.db

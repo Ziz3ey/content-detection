@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS schedules (
   day_of_week INTEGER,
   day_of_month INTEGER,
   timezone TEXT NOT NULL DEFAULT 'Asia/Makassar',
+  cron TEXT,
+  recipient_email TEXT,
   status TEXT NOT NULL CHECK (status IN ('active', 'inactive')) DEFAULT 'active',
   is_running INTEGER NOT NULL DEFAULT 0,
   last_run_at TEXT,

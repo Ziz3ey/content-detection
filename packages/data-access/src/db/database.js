@@ -24,7 +24,16 @@ function initializeDatabase(databasePath = resolveDatabasePath()) {
   }
   database.exec("CREATE INDEX IF NOT EXISTS scans_scan_source_idx ON scans(scan_source)");
   database.exec("CREATE INDEX IF NOT EXISTS scans_officer_email_idx ON scans(officer_email)");
-  database.pragma("user_version = 2");
+
+  const scheduleColumns = database.pragma("table_info(schedules)");
+  if (!scheduleColumns.some((column) => column.name === "cron")) {
+    database.exec("ALTER TABLE schedules ADD COLUMN cron TEXT");
+  }
+  if (!scheduleColumns.some((column) => column.name === "recipient_email")) {
+    database.exec("ALTER TABLE schedules ADD COLUMN recipient_email TEXT");
+  }
+
+  database.pragma("user_version = 3");
   return database;
 }
 

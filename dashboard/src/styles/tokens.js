@@ -1,5 +1,5 @@
 /**
- * CONTENT DETECTION — INSTITUTIONAL DESIGN TOKENS (JS EXPORT)
+ * Sistem Pemantauan Web - Design Tokens JavaScript
  *
  * Nilai token JavaScript untuk digunakan pada:
  * - Komponen SVG Chart (Visualizations.jsx)
@@ -11,71 +11,73 @@
  */
 
 export const tokens = {
-  // ── Warna Netral ──
-  bg: "#F1F3F6",
+  // Warna Netral (Modern Slate)
+  bg: "#F8FAFC",
   surface: "#FFFFFF",
-  surfaceMuted: "#F7F8FA",
-  border: "#D5DAE1",
-  borderSubtle: "#E6E9EE",
-  text: "#111C2E",
-  textSecondary: "#3F4B5E",
-  textTertiary: "#5B6677",
-  textDisabled: "#8A94A3",
+  surfaceMuted: "#F1F5F9",
+  border: "#E2E8F0",
+  borderSubtle: "#F1F5F9",
+  text: "#0F172A",
+  textSecondary: "#334155",
+  textTertiary: "#64748B",
+  textDisabled: "#94A3B8",
 
-  // ── Warna Merek (Primary) ──
-  primary: "#0F3D7A",
-  primaryHover: "#0B3063",
-  primaryActive: "#082549",
-  primarySoft: "#E8EFF8",
-  primaryBorder: "#BFD0E8",
+  // Warna Merek
+  primary: "#047857",
+  primaryHover: "#065F46",
+  primaryActive: "#064E3B",
+  primarySoft: "#ECFDF5",
+  primaryBorder: "#A7F3D0",
   onPrimary: "#FFFFFF",
-  sidebar: "#0B1F3A",
-  sidebarHover: "#12294B",
-  sidebarActive: "#1A3A66",
-  sidebarText: "#C9D3E3",
-  focusRing: "#2F6FD0",
-  overlay: "rgba(11, 31, 58, 0.55)",
+  sidebar: "#0B1320",
+  sidebarHover: "#152238",
+  sidebarActive: "#10B981",
+  sidebarText: "#94A3B8",
+  focusRing: "#10B981",
+  overlay: "rgba(11, 19, 32, 0.70)",
 
-  // ── Aksen Daerah (Penanda Khas Instansi) ──
-  accent: "#945E00",
+  // Aksen Daerah (Penanda Khas Instansi)
+  accent: "#B45309",
   accentOnDark: "#F59E0B",
-  accentSoft: "#FBF1DC",
+  accentSoft: "#FFFBEB",
 
-  // ── Status Fungsional ──
-  danger: "#B3261E",
-  dangerHover: "#991B1B",
-  dangerActive: "#7F1D1D",
-  dangerSoft: "#FCEBEA",
-  dangerBorder: "#F0B8B4",
+  // Status Fungsional
+  danger: "#DC2626",
+  dangerHover: "#B91C1C",
+  dangerActive: "#991B1B",
+  dangerSoft: "#FEF2F2",
+  dangerBorder: "#FECACA",
 
-  warning: "#8A5A00",
-  warningSoft: "#FFF4D6",
-  warningBorder: "#EBD08A",
+  warning: "#B45309",
+  warningSoft: "#FFFBEB",
+  warningBorder: "#FDE68A",
 
-  success: "#1E6B3A",
-  successSoft: "#E6F3EA",
-  successBorder: "#A9D3B6",
+  success: "#059669",
+  successSoft: "#ECFDF5",
+  successBorder: "#A7F3D0",
 
-  info: "#0F3D7A",
-  infoSoft: "#E8EFF8",
-  infoBorder: "#BFD0E8",
+  info: "#0284C7",
+  infoSoft: "#F0F9FF",
+  infoBorder: "#BAE6FD",
 
-  // ── Kategori Deteksi Insiden ──
+  // Kategori Deteksi Insiden
   categories: {
-    gambling: "#8F2D56",
-    gamblingSoft: "#FDF2F7",
-    gamblingBorder: "#F4B8D1",
-    fraud: "#945E00",
-    pornography: "#5B3F8C",
-    pornographySoft: "#F5F0FB",
-    pornographyBorder: "#D8C7ED",
-    link: "#0F6B7A",
-    linkSoft: "#E6F6F8",
-    linkBorder: "#A7DDE3",
-    defacement: "#B3261E",
+    gambling: "#BE185D",
+    gamblingSoft: "#FDF2F8",
+    gamblingBorder: "#FBCFE8",
+    fraud: "#B45309",
+    pornography: "#7C3AED",
+    pornographySoft: "#F5F3FF",
+    pornographyBorder: "#DDD6FE",
+    link: "#0D9488",
+    linkSoft: "#F0FDFA",
+    linkBorder: "#99F6E4",
+    defacement: "#475569",
+    defacementSoft: "#F8FAFC",
+    defacementBorder: "#CBD5E1",
   },
 
-  // ── Tipografi ──
+  // Tipografi
   typography: {
     xs: "12px",
     sm: "13px",

@@ -140,9 +140,9 @@ export function Modal({
       >
         <div className="ui-modal__header">
           {title && (
-            <h3 id={titleId} className="ui-modal__title">
+            <h2 id={titleId} className="ui-modal__title">
               {title}
-            </h3>
+            </h2>
           )}
           {onClose && (
             <button

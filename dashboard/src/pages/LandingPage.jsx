@@ -18,7 +18,7 @@ import {
 
 export default function LandingPage({ onEnterDashboard }) {
   useEffect(() => {
-    document.title = "Content Detection — Pemantauan Konten Negatif Situs Web Pemkab Sumbawa";
+    document.title = "Pemantauan Web Pemkab Sumbawa - Diskominfotiksandi";
   }, []);
 
   function handleLoginClick(e) {
@@ -140,7 +140,7 @@ export default function LandingPage({ onEnterDashboard }) {
         <section className="pub-hero">
           <div className="pub-container pub-hero__grid">
             <div className="pub-hero__content">
-              {/* Garis Aksen Emas Tipis (B4a) */}
+              {/* Garis Aksen Emas Tipis */}
               <div className="pub-hero__accent-line" aria-hidden="true" />
               <span className="pub-hero__label">
                 Sistem Pemantauan Konten Negatif
@@ -173,7 +173,7 @@ export default function LandingPage({ onEnterDashboard }) {
               </div>
             </div>
 
-            {/* Kartu Statis Hero Kanan: Ruang Lingkup Pemeriksaan (A4 & B5) */}
+            {/* Kartu Statis Hero Kanan: Ruang Lingkup Pemeriksaan */}
             <div className="pub-hero__card-col">
               <Card className="pub-hero-card">
                 <div className="pub-hero-card__header">
@@ -205,7 +205,7 @@ export default function LandingPage({ onEnterDashboard }) {
           </div>
         </section>
 
-        {/* 3. Cakupan Pemeriksaan (#fitur) — Latar Abu-abu (B4b) */}
+        {/* 3. Cakupan Pemeriksaan (#fitur) */}
         <section id="fitur" className="pub-section pub-section--grey">
           <div className="pub-container">
             <div className="pub-section__header">
@@ -244,7 +244,7 @@ export default function LandingPage({ onEnterDashboard }) {
           </div>
         </section>
 
-        {/* 4. Cara Kerja (#alur-kerja) — Latar Putih */}
+        {/* 4. Cara Kerja (#alur-kerja) */}
         <section id="alur-kerja" className="pub-section">
           <div className="pub-container">
             <div className="pub-section__header">
@@ -268,7 +268,7 @@ export default function LandingPage({ onEnterDashboard }) {
           </div>
         </section>
 
-        {/* 5. Catatan (#tentang) — Latar Putih */}
+        {/* 5. Catatan (#tentang) */}
         <section id="tentang" className="pub-section pub-section--bordered-top">
           <div className="pub-container">
             <div className="pub-section__header">

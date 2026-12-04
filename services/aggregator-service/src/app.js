@@ -14,6 +14,7 @@ const { createSchedulerService } = require("./services/scheduler-service");
 const { createNotificationService } = require("./services/notification-service");
 const { createScanWorkerService } = require("./services/scan-worker-service");
 const { createAuthService } = require("./services/auth-service");
+const { createLoginRateLimiter } = require("./services/login-rate-limiter");
 const { handleError } = require("./middleware/error-handler");
 const { routeRequest } = require("./routes");
 
@@ -39,6 +40,10 @@ function createApp(options = {}) {
     options.clients || createClients(config, { fetchImpl: options.fetchImpl });
   const analyze = options.analyze || createAggregatorService(clients, logger);
   const auth = options.auth || createAuthService(config.auth);
+  const loginRateLimiter =
+    options.loginRateLimiter !== undefined
+      ? options.loginRateLimiter
+      : createLoginRateLimiter(config.loginRateLimit || {});
   const ownsDataAccess = options.dataAccess === undefined;
   const dataAccess =
     options.dataAccess ||
@@ -68,6 +73,7 @@ function createApp(options = {}) {
       scanJobs: dataAccess.scanJobs,
       scan,
       sites: dataAccess.sites,
+      scans: dataAccess.scans,
       notificationService,
       logger,
     });
@@ -76,6 +82,7 @@ function createApp(options = {}) {
     createSchedulerService({
       dataAccess,
       scan,
+      notificationService,
       logger,
       enabled: options.enableScheduler !== false,
     });
@@ -133,6 +140,7 @@ function createApp(options = {}) {
       notificationService,
       dataAccess.notifications,
       scanWorker,
+      loginRateLimiter,
     ).catch((error) => handleError(error, response, logger));
   });
 

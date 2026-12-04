@@ -1,6 +1,11 @@
-const { crawl } = require("./crawler/crawler");
-const { parseHtml } = require("./parser/html-parser");
-const { isAllowedByRobots, parseRobotsTxt } = require("./crawler/robots-txt");
+const { crawl, crawlWithSummary } = require("./crawler/crawler");
+const { parseHtml, validateAndParseHtml } = require("./parser/html-parser");
+const {
+  inspectRobotsForUrl,
+  isAllowedByRobots,
+  parseRobotsPolicy,
+  parseRobotsTxt,
+} = require("./crawler/robots-txt");
 const {
   isAllowedUrl,
   normalizeAllowedHost,
@@ -12,12 +17,16 @@ const { TextDetectionClient } = require("./client/text-detection-client");
 
 module.exports = {
   crawl,
+  crawlWithSummary,
+  inspectRobotsForUrl,
   isAllowedByRobots,
   isAllowedUrl,
   loadTextDetectionConfig,
   normalizeAllowedHost,
   normalizeUrl,
   parseHtml,
+  validateAndParseHtml,
+  parseRobotsPolicy,
   parseRobotsTxt,
   validateCrawlerConfig,
   TextDetectionClient,

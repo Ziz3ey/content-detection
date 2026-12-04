@@ -63,7 +63,7 @@ after(() => {
 
 test("initializes the test database and creates the scans schema", () => {
   assert.equal(fs.existsSync(databasePath), true);
-  assert.equal(dataAccess.database.pragma("user_version", { simple: true }), 2);
+  assert.equal(dataAccess.database.pragma("user_version", { simple: true }), 3);
   const table = dataAccess.database
     .prepare("SELECT name FROM sqlite_master WHERE type = ? AND name = ?")
     .get("table", "scans");
@@ -239,8 +239,11 @@ test("initializes idempotently and allows a test database file to be cleaned", (
   assert.equal(fs.existsSync(secondaryPath), false);
 
   const reopened = initializeDatabase(databasePath);
-  assert.equal(reopened.pragma("user_version", { simple: true }), 2);
-  reopened.close();
+  try {
+    assert.equal(reopened.pragma("user_version", { simple: true }), 3);
+  } finally {
+    reopened.close();
+  }
 });
 
 test("migrates a version 1 database without dropping existing scan rows", () => {
@@ -280,14 +283,20 @@ test("migrates a version 1 database without dropping existing scan rows", () => 
   legacyDatabase.close();
 
   const migrated = initializeDatabase(legacyPath);
-  const legacyScan = migrated
-    .prepare("SELECT * FROM scans WHERE id = ?")
-    .get("legacy-id");
+  try {
+    const legacyScan = migrated
+      .prepare("SELECT * FROM scans WHERE id = ?")
+      .get("legacy-id");
+    const scheduleCols = migrated.pragma("table_info(schedules)").map((c) => c.name);
 
-  assert.equal(migrated.pragma("user_version", { simple: true }), 2);
-  assert.equal(legacyScan.url, "https://example.test/legacy");
-  assert.equal(legacyScan.crawl_metadata, null);
-  migrated.close();
+    assert.equal(migrated.pragma("user_version", { simple: true }), 3);
+    assert.equal(legacyScan.url, "https://example.test/legacy");
+    assert.equal(legacyScan.crawl_metadata, null);
+    assert.ok(scheduleCols.includes("cron"));
+    assert.ok(scheduleCols.includes("recipient_email"));
+  } finally {
+    migrated.close();
+  }
   fs.rmSync(legacyPath);
 });
 

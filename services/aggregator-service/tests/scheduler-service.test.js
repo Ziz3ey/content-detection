@@ -148,3 +148,45 @@ test("scheduler prevents duplicate runs when lock cannot be acquired", async () 
 
   assert.equal(scanCalled, false, "Scan should not be called when schedule is already running");
 });
+
+test("scheduler passes schedule recipientEmail and advances cron nextRunAt", async () => {
+  dataAccess.sites.create({
+    name: "Portal Test",
+    url: "http://127.0.0.1:8080/",
+    status: "active",
+  });
+
+  const schedule = dataAccess.schedules.create({
+    name: "Jadwal Cron & Email",
+    targetType: "all_active",
+    frequency: "daily",
+    cron: "*/15 * * * *",
+    recipientEmail: "csirt@sumbawakab.go.id",
+    nextRunAt: "2026-10-29T00:00:00.000Z",
+  });
+
+  const seenInputs = [];
+  const scheduler = createSchedulerService({
+    dataAccess,
+    scan: async (input) => {
+      seenInputs.push(input);
+      return {
+        startUrl: input.crawler.startUrl,
+        pages: [{ url: input.crawler.startUrl, crawl: { success: true } }],
+      };
+    },
+    enabled: false,
+  });
+
+  await scheduler.executeSchedule(schedule);
+
+  assert.equal(seenInputs.length, 1);
+  assert.equal(seenInputs[0].officerEmail, "csirt@sumbawakab.go.id");
+  assert.equal(seenInputs[0].scanSource, "SCHEDULED");
+
+  const updated = dataAccess.schedules.findById(schedule.id);
+  const nextMinute = new Date(updated.nextRunAt).getUTCMinutes();
+  assert.equal(nextMinute % 15, 0);
+  assert.equal(updated.recipientEmail, "csirt@sumbawakab.go.id");
+  assert.equal(updated.cron, "*/15 * * * *");
+});

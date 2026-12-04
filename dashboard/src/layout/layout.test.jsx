@@ -10,7 +10,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe("Dashboard Layout Shell (Prompt 5 & 6)", () => {
+describe("Dashboard Layout Shell", () => {
   it("tautan lewati ke konten ada dan menuju ke #main-content", () => {
     render(
       <AppShell>
@@ -78,7 +78,7 @@ describe("Dashboard Layout Shell (Prompt 5 & 6)", () => {
     expect(container.querySelector(".shell-sidebar--collapsed")).toBeInTheDocument();
   });
 
-  it("laci mobile selalu berlabel penuh walau status ciut tersimpan (0.2)", () => {
+  it("laci mobile selalu berlabel penuh walau status ciut tersimpan", () => {
     // Saat status collapsed=true (misal dari preferensi lama), tetapi laci mobile dibuka (isDrawerOpen=true)
     const { container } = render(
       <Sidebar
@@ -180,7 +180,7 @@ describe("Dashboard Layout Shell (Prompt 5 & 6)", () => {
     );
 
     expect(screen.getByRole("dialog", { name: /panel notifikasi/i })).toBeInTheDocument();
-    // Hostname ditampilkan di baris 1, URL penuh di title (0.3)
+    // Hostname ditampilkan di baris 1, URL penuh di title
     expect(screen.getByText("sumbawakab.go.id")).toBeInTheDocument();
     expect(screen.getByTitle("https://sumbawakab.go.id/portal")).toBeInTheDocument();
 
@@ -193,7 +193,7 @@ describe("Dashboard Layout Shell (Prompt 5 & 6)", () => {
     expect(handleToggle).toHaveBeenCalledTimes(3);
   });
 
-  it("item notifikasi dapat diaktifkan dengan Enter, menandai terbaca, dan tombol 'Tandai dibaca' punya aria-label (0.3)", () => {
+  it("item notifikasi dapat diaktifkan dengan Enter, menandai terbaca, dan tombol 'Tandai dibaca' punya aria-label", () => {
     const handleView = vi.fn();
     const handleMarkRead = vi.fn();
 
@@ -259,7 +259,7 @@ describe("Dashboard Layout Shell (Prompt 5 & 6)", () => {
     expect(screen.getAllByText(/terputus/i).length).toBeGreaterThan(0);
   });
 
-  it("footer menampilkan kalimat 'aturan' dan tidak memuat URL API di mode non-DEV (0.5)", () => {
+  it("footer menampilkan kalimat 'aturan' dan tidak memuat URL API di mode non-DEV", () => {
     render(
       <AppShell>
         <div>Konten</div>
@@ -275,5 +275,42 @@ describe("Dashboard Layout Shell (Prompt 5 & 6)", () => {
     expect(
       screen.queryByText(/hasil merupakan indikasi berdasarkan rule yang tersedia/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("menu notifikasi menampilkan detail lokasi temuan dan cuplikan ketika ada indikasi", () => {
+    const detailedNotifs = [
+      {
+        id: "notif-loc-1",
+        scanId: "scan-loc-1",
+        url: "https://bappeda.sumbawakab.go.id/berita/slot",
+        scannedAt: "2026-12-03T08:00:00.000Z",
+        status: "indicated",
+        categories: [{ category: "gambling", label: "Judi online", count: 1 }],
+        total: 1,
+        findingLocations: [
+          {
+            categoryLabel: "Judi online",
+            keywordOrUrl: "slot gacor",
+            path: "/berita/slot",
+            locationText: "Paragraf (<p>) · main > p · Baris HTML 19",
+            snippet: "...promosi slot gacor disisipkan pada paragraf...",
+          },
+        ],
+        read: false,
+      },
+    ];
+
+    render(
+      <NotificationMenu
+        notifications={detailedNotifs}
+        unreadCount={1}
+        open={true}
+      />,
+    );
+
+    expect(screen.getByText("slot gacor")).toBeInTheDocument();
+    expect(screen.getByText(/Lokasi: \/berita\/slot/)).toBeInTheDocument();
+    expect(screen.getByText(/Baris HTML 19/)).toBeInTheDocument();
+    expect(screen.getByText(/promosi slot gacor disisipkan/i)).toBeInTheDocument();
   });
 });

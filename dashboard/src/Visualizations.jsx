@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CircleCheck, Info } from "lucide-react";
-import tokens from "./styles/tokens.js";
 
 export function formatCategoryName(rawLabel = "") {
   const lower = rawLabel.toLowerCase();
@@ -14,12 +13,12 @@ export function formatCategoryName(rawLabel = "") {
 
 export function getCategoryColor(rawLabel = "") {
   const lower = rawLabel.toLowerCase();
-  if (lower.includes("judi") || lower.includes("gambling")) return "var(--color-cat-gambling, #8F2D56)";
-  if (lower.includes("porno")) return "var(--color-cat-pornography, #5B3F8C)";
-  if (lower.includes("tipu") || lower.includes("fraud") || lower.includes("phishing")) return "var(--color-cat-fraud, #945E00)";
-  if (lower.includes("tautan") || lower.includes("link") || lower.includes("suspicious")) return "var(--color-cat-link, #0F6B7A)";
-  if (lower.includes("perubahan") || lower.includes("deface")) return "var(--color-cat-defacement, #B3261E)";
-  return "var(--color-primary, #1A365D)";
+  if (lower.includes("judi") || lower.includes("gambling")) return "var(--color-cat-gambling)";
+  if (lower.includes("porno")) return "var(--color-cat-pornography)";
+  if (lower.includes("tipu") || lower.includes("fraud") || lower.includes("phishing")) return "var(--color-cat-fraud)";
+  if (lower.includes("tautan") || lower.includes("link") || lower.includes("suspicious")) return "var(--color-cat-link)";
+  if (lower.includes("perubahan") || lower.includes("deface")) return "var(--color-cat-defacement)";
+  return "var(--color-primary)";
 }
 
 export function BarChart({
@@ -28,6 +27,39 @@ export function BarChart({
   ariaLabelledBy,
 }) {
   const [hoveredIndex, setHoveredIndex] = useState(null);
+  const containerRef = useRef(null);
+  const [measuredWidth, setMeasuredWidth] = useState(480);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const w = el.getBoundingClientRect?.().width || el.clientWidth || 0;
+      if (w >= 200) {
+        setMeasuredWidth(Math.round(w));
+      }
+    };
+
+    updateWidth();
+    let observer;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const w = entry.contentRect?.width;
+          if (w >= 200) {
+            setMeasuredWidth(Math.round(w));
+          }
+        }
+      });
+      observer.observe(el);
+    }
+    window.addEventListener("resize", updateWidth);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", updateWidth);
+    };
+  }, []);
 
   const hasValues =
     Array.isArray(data) && data.length > 0 && data.some((d) => (d.value || 0) > 0);
@@ -35,22 +67,22 @@ export function BarChart({
   const values = data.map((d) => d.value || 0);
   const maxVal = Math.max(...values, 0);
   const max = Math.max(maxVal, 4);
-  const width = 500;
-  const paddingLeft = 36;
-  const paddingRight = 16;
-  const paddingTop = 32;
-  const paddingBottom = 32;
+  const width = Math.max(260, measuredWidth);
+  const paddingLeft = 32;
+  const paddingRight = 12;
+  const paddingTop = 24;
+  const paddingBottom = 28;
   const plotWidth = width - paddingLeft - paddingRight;
   const plotHeight = height - paddingTop - paddingBottom;
   const slotWidth = data.length > 0 ? plotWidth / data.length : plotWidth;
-  const barWidth = Math.min(32, Math.max(18, slotWidth * 0.52));
+  const barWidth = Math.min(32, Math.max(16, slotWidth * 0.52));
 
   // Integer Y-axis ticks
   const midTick = Math.ceil(max / 2);
   const yTicks = [0, midTick, max];
 
   return (
-    <div className="ov-chart-container">
+    <div ref={containerRef} className="ov-chart-container">
       {/* Visually hidden accessible data table */}
       <table className="sr-only" aria-label="Aktivitas pemindaian, 7 hari terakhir">
         <caption>Aktivitas pemindaian, 7 hari terakhir</caption>
@@ -74,7 +106,7 @@ export function BarChart({
         className="ov-bar-chart-svg"
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="xMidYMid meet"
-        width="100%"
+        width={width}
         height={height}
         role="region"
         aria-labelledby={ariaLabelledBy}
@@ -89,7 +121,7 @@ export function BarChart({
                 y1={y}
                 x2={width - paddingRight}
                 y2={y}
-                stroke="var(--color-border-subtle, #E5E7EB)"
+                stroke="var(--color-border-subtle)"
                 strokeDasharray={tick === 0 ? "none" : "3,3"}
                 strokeWidth={tick === 0 ? "1.5" : "1"}
               />
@@ -98,9 +130,9 @@ export function BarChart({
                 y={y + 4}
                 textAnchor="end"
                 fontSize={12}
-                fill="var(--color-text-tertiary, #6B7280)"
+                fill="var(--color-text-tertiary)"
                 fontWeight="500"
-                fontFamily="var(--font-mono, monospace)"
+                fontFamily="var(--font-mono)"
               >
                 {tick}
               </text>
@@ -115,7 +147,7 @@ export function BarChart({
             y={paddingTop + plotHeight / 2 + 4}
             textAnchor="middle"
             fontSize={12}
-            fill="var(--color-text-tertiary, #6B7280)"
+            fill="var(--color-text-tertiary)"
             className="ov-chart-empty-text"
           >
             Belum ada pemindaian dalam 7 hari terakhir.
@@ -132,12 +164,11 @@ export function BarChart({
           const isHovered = hoveredIndex === index;
           const isToday = index === data.length - 1;
 
-          // Solid primary or primary-hover for today
           const barFill = val > 0
             ? isToday
-              ? "var(--color-primary-hover, #10233D)"
-              : "var(--color-primary, #1A365D)"
-            : "var(--color-border, #E5E7EB)";
+              ? "var(--color-primary-hover)"
+              : "var(--color-primary)"
+            : "var(--color-border)";
 
           return (
             <g
@@ -181,8 +212,8 @@ export function BarChart({
                   className="ov-bar-value"
                   fontSize={12}
                   fontWeight={isHovered ? "700" : "600"}
-                  fill={isHovered ? "var(--color-primary-hover, #10233D)" : "var(--color-text, #111827)"}
-                  fontFamily="var(--font-mono, monospace)"
+                  fill={isHovered ? "var(--color-primary-hover)" : "var(--color-text)"}
+                  fontFamily="var(--font-mono)"
                 >
                   {val}
                 </text>
@@ -198,10 +229,10 @@ export function BarChart({
                 fontWeight={isHovered || isToday ? "600" : "500"}
                 fill={
                   isHovered
-                    ? "var(--color-primary-hover, #10233D)"
+                    ? "var(--color-primary-hover)"
                     : isToday
-                      ? "var(--color-text, #111827)"
-                      : "var(--color-text-secondary, #4B5563)"
+                      ? "var(--color-text)"
+                      : "var(--color-text-secondary)"
                 }
               >
                 {item.label}
@@ -329,7 +360,7 @@ export function DonutChart({
             cy="100"
             r={radius}
             fill="none"
-            stroke="var(--color-border-subtle, #E5E7EB)"
+            stroke="var(--color-border-subtle)"
             strokeWidth={strokeWidth}
           />
           {/* Segments */}
@@ -369,8 +400,8 @@ export function DonutChart({
             textAnchor="middle"
             fontSize="26"
             fontWeight="700"
-            fill="var(--color-text, #111827)"
-            fontFamily="var(--font-mono, monospace)"
+            fill="var(--color-text)"
+            fontFamily="var(--font-mono)"
           >
             {centerValue}
           </text>
@@ -380,7 +411,7 @@ export function DonutChart({
             textAnchor="middle"
             fontSize="12"
             fontWeight="500"
-            fill="var(--color-text-tertiary, #6B7280)"
+            fill="var(--color-text-tertiary)"
           >
             {centerLabel}
           </text>
@@ -398,26 +429,25 @@ export function DonutChart({
           const color = getCategoryColor(item.label);
 
           return (
-            <li
-              key={item.label || idx}
-              tabIndex={0}
-              role="button"
-              aria-label={`${displayName}: ${val} (${pct}%)`}
-              className={`ov-donut-legend-item ${isHovered ? "is-hovered" : ""}`}
-              onMouseEnter={() => setHoveredCategory(item)}
-              onMouseLeave={() => setHoveredCategory(null)}
-              onFocus={() => setHoveredCategory(item)}
-              onBlur={() => setHoveredCategory(null)}
-            >
-              <span
-                className="ov-donut-legend-swatch"
-                style={{ backgroundColor: color }}
-                aria-hidden="true"
-              />
-              <span className="ov-donut-legend-label">{displayName}</span>
-              <span className="ov-donut-legend-val">
-                {val} <span className="ov-donut-legend-pct">({pct}%)</span>
-              </span>
+            <li key={item.label || idx} className="ov-donut-legend-row">
+              <button
+                type="button"
+                className={`ov-donut-legend-item ${isHovered ? "is-hovered" : ""}`}
+                onMouseEnter={() => setHoveredCategory(item)}
+                onMouseLeave={() => setHoveredCategory(null)}
+                onFocus={() => setHoveredCategory(item)}
+                onBlur={() => setHoveredCategory(null)}
+              >
+                <span
+                  className="ov-donut-legend-swatch"
+                  style={{ backgroundColor: color }}
+                  aria-hidden="true"
+                />
+                <span className="ov-donut-legend-label">{displayName}</span>
+                <span className="ov-donut-legend-val">
+                  {val} <span className="ov-donut-legend-pct">({pct}%)</span>
+                </span>
+              </button>
             </li>
           );
         })}
@@ -434,7 +464,7 @@ export function Visualizations({
 }) {
   return (
     <div className={`ov-visualizations ov-visualizations--${type}`}>
-      {title && <h4 className="ov-visualizations-title">{title}</h4>}
+      {title && <h3 className="ov-visualizations-title">{title}</h3>}
       <div className="ov-visualizations-body">
         {type === "activity" && (
           <BarChart

@@ -5,10 +5,43 @@ const {
   MAX_RESPONSE_BYTES,
 } = require("../config/crawler-config");
 const { CrawlerError } = require("../utils/crawler-error");
+const { classifyHttpStatusError } = require("../utils/crawl-error-catalog");
+const { detectWaf } = require("../crawler/waf-detector");
 const { isAllowedUrl, normalizeUrl } = require("../utils/url");
+const {
+  inspectSslCertificate,
+  isSslErrorCode,
+} = require("./ssl-inspector");
+
+let cachedInsecureAgent = null;
+function getInsecureAgent() {
+  if (!cachedInsecureAgent) {
+    try {
+      const { Agent } = require("undici");
+      cachedInsecureAgent = new Agent({ connect: { rejectUnauthorized: false } });
+    } catch {
+      cachedInsecureAgent = null;
+    }
+  }
+  return cachedInsecureAgent;
+}
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 5;
+const MAX_ERROR_BODY_BYTES = 64 * 1024;
+
+function sanitizeReferrer(urlStr) {
+  if (!urlStr) return null;
+  try {
+    const u = new URL(urlStr);
+    u.hash = "";
+    u.username = "";
+    u.password = "";
+    return u.href;
+  } catch {
+    return null;
+  }
+}
 
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
@@ -57,7 +90,7 @@ async function discardBody(response) {
   }
 }
 
-async function readResponseBody(response) {
+async function readResponseBody(response, maxBytes = MAX_RESPONSE_BYTES, throwOnLimit = true) {
   if (!response.body) {
     return "";
   }
@@ -74,12 +107,19 @@ async function readResponseBody(response) {
       }
 
       bytesRead += value.byteLength;
-      if (bytesRead > MAX_RESPONSE_BYTES) {
+      if (bytesRead > maxBytes) {
         await reader.cancel();
-        throw new CrawlerError(
-          "RESPONSE_TOO_LARGE",
-          "Response exceeds the configured size limit.",
-        );
+        if (throwOnLimit) {
+          throw new CrawlerError(
+            "RESPONSE_TOO_LARGE",
+            "Response exceeds the configured size limit.",
+          );
+        }
+        const remaining = maxBytes - (bytesRead - value.byteLength);
+        if (remaining > 0) {
+          chunks.push(Buffer.from(value.subarray(0, remaining)));
+        }
+        break;
       }
       chunks.push(Buffer.from(value));
     }
@@ -102,9 +142,17 @@ async function fetchResource(url, options) {
     fetchImpl = globalThis.fetch,
     expectedContentType,
     blockPrivateIps = process.env.BLOCK_PRIVATE_IPS === "true",
+    cookieJar = null,
+    referrer = null,
+    now = Date.now,
   } = options;
   let currentUrl = normalizeUrl(url);
+  let currentReferrer = sanitizeReferrer(referrer);
   const redirectChain = new Set([currentUrl]);
+  const redirectTrail = [currentUrl];
+  let downgradedFromHttps = false;
+  let accumulatedSslWarning = null;
+  const startedAtMs = now();
 
   for (let redirectCount = 0; ; redirectCount += 1) {
     if (!isAllowedUrl(currentUrl, allowedHosts)) {
@@ -119,19 +167,83 @@ async function fetchResource(url, options) {
       await validateDnsResolution(parsed.hostname, true);
     }
 
-    const response = await fetchImpl(currentUrl, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: {
-        "User-Agent": CRAWLER_USER_AGENT,
-        Accept: "text/html, text/plain;q=0.9, */*;q=0.1",
-      },
-    });
+    let response;
+    let requestError = null;
+
+    const requestHeaders = {
+      "User-Agent": CRAWLER_USER_AGENT,
+      Accept: "text/html, text/plain;q=0.9, */*;q=0.1",
+      "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
+    };
+    if (currentReferrer) {
+      requestHeaders["Referer"] = currentReferrer;
+    }
+    if (cookieJar) {
+      const cookieStr = cookieJar.getCookieHeader(currentUrl, now);
+      if (cookieStr) {
+        requestHeaders["Cookie"] = cookieStr;
+      }
+    }
+
+    try {
+      response = await fetchImpl(currentUrl, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: requestHeaders,
+      });
+    } catch (err) {
+      requestError = err;
+    }
+
+    if (requestError) {
+      const causeCode = requestError.cause?.code || requestError.code;
+      const isSslErr =
+        isSslErrorCode(causeCode) ||
+        (requestError.message && /certificate|ssl|tls|self.signed/i.test(requestError.message));
+
+      if (isSslErr && currentUrl.startsWith("https://")) {
+        const sslInspection = await inspectSslCertificate(currentUrl, Math.min(timeoutMs, 5000));
+        accumulatedSslWarning = sslInspection.warning || {
+          code: causeCode || "SSL_CERTIFICATE_INVALID",
+          title: "Koneksi Tidak Aman / Sertifikat SSL Tidak Valid",
+          message: `Sertifikat SSL bermasalah (${causeCode || "tidak terverifikasi"}). Memunculkan peringatan browser 'Your connection is not private'.`,
+          severity: "high",
+        };
+
+        const agent = getInsecureAgent();
+        if (agent) {
+          try {
+            response = await fetchImpl(currentUrl, {
+              redirect: "manual",
+              signal: AbortSignal.timeout(timeoutMs),
+              headers: requestHeaders,
+              dispatcher: agent,
+            });
+            requestError = null;
+          } catch (retryErr) {
+            requestError = retryErr;
+          }
+        }
+      }
+
+      if (requestError) {
+        if (accumulatedSslWarning) {
+          requestError.sslWarning = accumulatedSslWarning;
+        }
+        throw requestError;
+      }
+    }
+
+    if (cookieJar && response.headers) {
+      cookieJar.setCookiesFromHeaders(response.headers, currentUrl, now);
+    }
+
     const status = response.status;
     const contentType = (response.headers.get("content-type") || "")
       .split(";")[0]
       .trim()
       .toLowerCase();
+    const responseTimeMs = Math.max(0, now() - startedAtMs);
 
     if (REDIRECT_STATUSES.has(status)) {
       const location = response.headers.get("location");
@@ -143,9 +255,20 @@ async function fetchResource(url, options) {
           status,
           contentType,
           finalUrl: currentUrl,
+          redirectTrail,
+          downgradedFromHttps,
+          responseTimeMs,
+          sslWarning: accumulatedSslWarning,
+          headers: response.headers,
           error: {
             code: "REDIRECT_WITHOUT_LOCATION",
-            message: "Redirect response has no Location header.",
+            category: "redirect_error",
+            httpStatus: status,
+            title: `Pengalihan Tanpa Tujuan (HTTP ${status})`,
+            message: `Server mengembalikan status pengalihan HTTP ${status}, tetapi tidak menyertakan header 'Location' sehingga URL tujuan tidak diketahui.`,
+            recommendation:
+              "Periksa aturan redirect pada konfigurasi web server atau .htaccess situs target.",
+            severity: "high",
           },
         };
       }
@@ -158,70 +281,154 @@ async function fetchResource(url, options) {
       } catch {
         nextUrl = normalizeUrl(location, currentUrl);
       }
+
+      if (currentUrl.startsWith("https://") && nextUrl.startsWith("http://")) {
+        downgradedFromHttps = true;
+      }
+
       if (!isAllowedUrl(nextUrl, allowedHosts)) {
         return {
           ok: false,
           status,
           contentType,
           finalUrl: currentUrl,
+          redirectTrail: [...redirectTrail, nextUrl],
+          downgradedFromHttps,
+          responseTimeMs,
+          sslWarning: accumulatedSslWarning,
+          headers: response.headers,
           error: {
             code: "REDIRECT_HOST_NOT_ALLOWED",
-            message: "Redirect to a host outside allowedHosts was blocked.",
+            category: "redirect_error",
+            httpStatus: status,
+            redirectTarget: nextUrl,
+            title: "Pengalihan ke Domain Eksternal Diblokir",
+            message: `Halaman mengalihkan (redirect HTTP ${status}) ke domain di luar daftar izin: ${nextUrl}. Periksa kemungkinan pengalihan tidak sah ke domain eksternal.`,
+            recommendation:
+              "Verifikasi secara manual apakah pengalihan ke domain eksternal tersebut sah atau merupakan indikasi penyusupan.",
+            severity: "high",
           },
         };
       }
 
-      if (redirectCount >= MAX_REDIRECTS || redirectChain.has(nextUrl)) {
+      const isLoop = redirectChain.has(nextUrl);
+      if (redirectCount >= MAX_REDIRECTS || isLoop) {
         return {
           ok: false,
           status,
           contentType,
           finalUrl: currentUrl,
+          redirectTrail: [...redirectTrail, nextUrl],
+          downgradedFromHttps,
+          responseTimeMs,
+          sslWarning: accumulatedSslWarning,
+          headers: response.headers,
           error: {
             code: "REDIRECT_LIMIT",
-            message: "Redirect limit or loop detected.",
+            category: "redirect_error",
+            httpStatus: status,
+            redirectTarget: nextUrl,
+            title: isLoop
+              ? "Pengalihan Berulang Tanpa Henti (Redirect Loop)"
+              : "Rantai Pengalihan Terlalu Panjang",
+            message: isLoop
+              ? `Terdeteksi siklus pengalihan berulang (redirect loop) pada URL ${nextUrl}.`
+              : `Jumlah pengalihan halaman melebihi batas maksimal ${MAX_REDIRECTS} kali (${redirectTrail.join(" -> ")}).`,
+            recommendation:
+              "Periksa aturan rewrite/redirect HTTPS/www pada web server atau CMS agar tidak saling mengalihkan.",
+            severity: "high",
           },
         };
       }
 
       redirectChain.add(nextUrl);
+      redirectTrail.push(nextUrl);
+      currentReferrer = sanitizeReferrer(currentUrl);
       currentUrl = nextUrl;
       continue;
     }
 
     if (!response.ok) {
-      await discardBody(response);
-      const isAccessDenied = status === 403 || status === 401;
+      let errorBody = "";
+      try {
+        errorBody = await readResponseBody(response, MAX_ERROR_BODY_BYTES, false);
+      } catch {
+        errorBody = "";
+      }
+
+      const waf =
+        status === 401 || status === 403 || status === 406 || status === 429 || status === 503
+          ? detectWaf({
+              status,
+              headers: response.headers,
+              body: errorBody,
+            })
+          : null;
+
+      const classified = classifyHttpStatusError(status, {
+        body: errorBody,
+        retryAfter: response.headers?.get?.("retry-after") || null,
+        waf,
+      });
+
       return {
         ok: false,
         status,
         contentType,
         finalUrl: currentUrl,
-        error: {
-          code: isAccessDenied ? "ACCESS_DENIED" : "HTTP_STATUS",
-          message: isAccessDenied
-            ? `Akses ditolak oleh server target (HTTP ${status}).`
-            : `Gagal mengambil halaman (HTTP status ${status}).`,
-        },
+        redirectTrail,
+        downgradedFromHttps,
+        responseTimeMs,
+        sslWarning: accumulatedSslWarning,
+        headers: response.headers,
+        body: errorBody,
+        error: classified,
       };
     }
 
-    if (expectedContentType && contentType !== expectedContentType) {
+    const isHtmlLike =
+      !expectedContentType ||
+      contentType === expectedContentType ||
+      (expectedContentType === "text/html" && contentType === "application/xhtml+xml");
+
+    if (!isHtmlLike) {
       await discardBody(response);
       return {
         ok: false,
         status,
         contentType,
         finalUrl: currentUrl,
+        redirectTrail,
+        downgradedFromHttps,
+        responseTimeMs,
+        sslWarning: accumulatedSslWarning,
+        headers: response.headers,
         error: {
           code: "UNSUPPORTED_CONTENT_TYPE",
-          message: `Tipe konten '${contentType || "tidak dikenal"}' tidak didukung (diharapkan ${expectedContentType}).`,
+          category: "content_error",
+          httpStatus: status,
+          title: `Tipe Konten Bukan Halaman HTML (${contentType || "tidak dikenal"})`,
+          message: `Server mengembalikan tipe konten '${contentType || "tidak dikenal"}' yang bukan dokumen HTML (diharapkan ${expectedContentType}), sehingga halaman tidak dapat dianalisis.`,
+          recommendation:
+            "Pastikan URL mengarah ke halaman web HTML, bukan file biner, JSON API, atau unduhan langsung.",
+          severity: "medium",
         },
       };
     }
 
     const body = await readResponseBody(response);
-    return { ok: true, status, contentType, finalUrl: currentUrl, body };
+    return {
+      ok: true,
+      status,
+      contentType,
+      finalUrl: currentUrl,
+      redirectTrail,
+      downgradedFromHttps,
+      responseTimeMs: Math.max(0, now() - startedAtMs),
+      body,
+      sslWarning: accumulatedSslWarning,
+      headers: response.headers,
+    };
   }
 }
 

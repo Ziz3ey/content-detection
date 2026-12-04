@@ -160,7 +160,7 @@ describe("Landing Page", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "Ringkasan", level: 1 }),
+      await screen.findByRole("heading", { name: "Ringkasan", level: 1 }, { timeout: 4000 }),
     ).toBeInTheDocument();
   });
 
@@ -195,7 +195,7 @@ describe("Landing Page", () => {
     expect(container.querySelector("#main-content")).toBeInTheDocument();
   });
 
-  it("A1: ensures no horizontal overflow on Landing and Login across 390px, 768px, and 1440px viewports", async () => {
+  it("ensures no horizontal overflow on Landing and Login across 390px, 768px, and 1440px viewports", async () => {
     window.history.replaceState(null, "", "#landing");
     fetch.mockImplementation((url) =>
       String(url).includes("/auth/session")
@@ -372,6 +372,48 @@ describe("Login", () => {
     );
   });
 
+  it("shows Alert when server returns HTTP 429 rate-limit error on login", async () => {
+    window.history.replaceState(null, "", "#login");
+    fetch.mockImplementation((url) => {
+      const path = String(url);
+      if (path.includes("/auth/session")) {
+        return Promise.resolve(
+          jsonResponse({ success: true, data: { authenticated: false } }),
+        );
+      }
+      if (path.includes("/auth/login")) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              success: false,
+              error: {
+                code: "RATE_LIMITED",
+                message: "Terlalu banyak percobaan masuk. Coba lagi beberapa menit lagi.",
+              },
+            },
+            429,
+          ),
+        );
+      }
+      return Promise.resolve(historyResponse);
+    });
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Masuk" });
+
+    fireEvent.change(screen.getByLabelText(/^nama pengguna/i), {
+      target: { value: "admin" },
+    });
+    fireEvent.change(screen.getByLabelText(/^kata sandi/i), {
+      target: { value: "salah" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Masuk" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Terlalu banyak percobaan masuk. Coba lagi beberapa menit lagi.",
+    );
+  });
+
   it("calls loginAdmin on valid submit and disables button in loading state", async () => {
     window.history.replaceState(null, "", "#login");
     let resolveLogin;
@@ -422,7 +464,7 @@ describe("Login", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "Ringkasan", level: 1 }),
+      await screen.findByRole("heading", { name: "Ringkasan", level: 1 }, { timeout: 4000 }),
     ).toBeInTheDocument();
   });
 
@@ -496,7 +538,7 @@ describe("Login", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Masuk" }));
     expect(
-      await screen.findByRole("heading", { name: "Ringkasan", level: 1 }),
+      await screen.findByRole("heading", { name: "Ringkasan", level: 1 }, { timeout: 4000 }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /keluar/i }));
@@ -526,22 +568,23 @@ describe("Dashboard", () => {
     await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
 
     navigateTo("Pemindaian");
-    expect(screen.getByLabelText("URL situs")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Pemindaian", level: 1 }, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^URL situs/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email petugas/i)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /mulai analisis/i }),
+      screen.getByRole("button", { name: /mulai pemindaian/i }),
     ).toBeEnabled();
-    expect(screen.getByRole("heading", { level: 2, name: "Siap" })).toBeInTheDocument();
     expect(window.location.hash).toBe("#pemeriksaan");
 
     navigateTo("Hasil Deteksi");
     expect(
-      screen.getByText("Belum ada hasil pemeriksaan terbaru."),
+      await screen.findByText("Belum ada hasil pemeriksaan terbaru.", {}, { timeout: 4000 }),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("URL situs")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^URL situs/i)).not.toBeInTheDocument();
 
     navigateTo("Riwayat Pemindaian");
     await waitFor(() =>
-      expect(screen.getByText("Belum ada riwayat scan.")).toBeInTheDocument(),
+      expect(screen.getByText("Belum ada riwayat pemindaian")).toBeInTheDocument(),
     );
     expect(window.location.hash).toBe("#riwayat");
   });
@@ -549,11 +592,11 @@ describe("Dashboard", () => {
   it("opens the section selected by the URL hash", async () => {
     window.history.replaceState(null, "", "#riwayat");
     render(<App />);
-    expect(await screen.findByText("Belum ada riwayat scan.")).toBeInTheDocument();
+    expect(await screen.findByText("Belum ada riwayat pemindaian")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Riwayat/i }),
     ).toHaveAttribute("aria-current", "page");
-    expect(screen.queryByLabelText("URL situs")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^URL situs/i)).not.toBeInTheDocument();
   });
 
   it("shows loading state and renders a successful scan", async () => {
@@ -569,21 +612,21 @@ describe("Dashboard", () => {
     await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
     navigateTo("Pemindaian");
 
-    fireEvent.change(screen.getByLabelText("URL situs"), {
+    fireEvent.change(screen.getByLabelText(/^URL situs/i), {
       target: { value: "https://fixture.local/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /mulai analisis/i }));
+    fireEvent.click(screen.getByRole("button", { name: /mulai pemindaian/i }));
     expect(await screen.findByRole("button", { name: /memindai/i })).toBeDisabled();
 
     finishScan();
     expect(
-      await screen.findByRole("heading", { name: "Hasil pemeriksaan terbaru" }),
+      await screen.findByRole("heading", { name: "Local fixture", level: 1 }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Tidak ada indikasi berdasarkan pola")).toBeInTheDocument();
+    expect(screen.getByText("Tidak ditemukan kata kunci indikasi konten negatif.")).toBeInTheDocument();
     expect(
-      screen.getByText("Baseline belum tersedia untuk halaman ini."),
+      screen.getByText("Baseline halaman belum dikonfigurasi."),
     ).toBeInTheDocument();
-    expect(screen.getByText("Indikasi terdeteksi")).toBeInTheDocument();
+    expect(screen.getByText("Ditemukan indikasi tautan keluar mencurigakan.")).toBeInTheDocument();
 
     fireEvent.click(
       await screen.findByRole("button", { name: /Notifikasi(?: indikasi)?, 1 belum dibaca/i }),
@@ -600,12 +643,12 @@ describe("Dashboard", () => {
         window.localStorage.getItem("content-detection:notifications:v1"),
       )[0].read,
     ).toBe(true);
-    // Seluruh baris notifikasi kini dapat diaktifkan untuk membuka detail (0.3)
+    // Seluruh baris notifikasi kini dapat diaktifkan untuk membuka detail
     fireEvent.click(
       screen.getByRole("button", { name: /notifikasi fixture\.local/i }),
     );
     expect(
-      screen.getByRole("heading", { name: "Hasil pemeriksaan terbaru" }),
+      screen.getByRole("heading", { name: "Local fixture", level: 1 }),
     ).toBeInTheDocument();
   });
 
@@ -629,13 +672,13 @@ describe("Dashboard", () => {
     await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
     navigateTo("Pemindaian");
 
-    fireEvent.change(screen.getByLabelText("URL situs"), {
+    fireEvent.change(screen.getByLabelText(/^URL situs/i), {
       target: { value: "https://fixture.local/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /mulai analisis/i }));
+    fireEvent.click(screen.getByRole("button", { name: /mulai pemindaian/i }));
 
     expect(await screen.findByText("Database belum tersedia.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Gagal" })).toBeInTheDocument();
+    expect(screen.getByText("Pemindaian gagal")).toBeInTheDocument();
     expect(screen.queryByText("Tidak ada indikasi")).not.toBeInTheDocument();
   });
 
@@ -658,10 +701,10 @@ describe("Dashboard", () => {
         : Promise.resolve(jsonResponse({ success: true, data: { pages: [errorPage] } })),
     );
 
-    fireEvent.change(screen.getByLabelText("URL situs"), {
+    fireEvent.change(screen.getByLabelText(/^URL situs/i), {
       target: { value: "https://fixture.local/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /mulai analisis/i }));
+    fireEvent.click(screen.getByRole("button", { name: /mulai pemindaian/i }));
 
     await screen.findByText("Text service timeout.");
     navigateTo("Hasil Deteksi");
@@ -681,10 +724,10 @@ describe("Dashboard", () => {
     await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
     navigateTo("Pemindaian");
 
-    fireEvent.change(screen.getByLabelText("URL situs"), {
+    fireEvent.change(screen.getByLabelText(/^URL situs/i), {
       target: { value: "https://fixture.local/" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /mulai analisis/i }));
+    fireEvent.click(screen.getByRole("button", { name: /mulai pemindaian/i }));
 
     await waitFor(() =>
       expect(screen.getByText("Belum ada hasil pemeriksaan terbaru.")).toBeInTheDocument(),
@@ -754,38 +797,65 @@ describe("Dashboard", () => {
     navigateTo("Riwayat Pemindaian");
 
     await waitFor(() => expect(screen.getByText("Local fixture")).toBeInTheDocument());
-    const viewButtons = await screen.findAllByRole("button", { name: /lihat/i });
+    const viewButtons = screen.getAllByRole("button", { name: "Detail" });
     fireEvent.click(viewButtons[1]);
-    expect(await screen.findByText("DETAIL RIWAYAT")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "https://second.fixture.local/selected" }),
+      await screen.findByRole("button", { name: /kembali ke riwayat/i }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Selected historical page", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("https://second.fixture.local/selected", { selector: ".sd-header-url" })).toBeInTheDocument();
+    expect(screen.getByText(/30 Sep 2026, 20\.00/)).toBeInTheDocument();
+    expect(screen.getByText("Dilewati")).toBeInTheDocument();
+
+    // Buka disclosure halaman untuk melihat kata kunci temuan
+    const pageDisclosure = screen.getByRole("button", { name: /https:\/\/second\.fixture\.local\/selected/i });
+    expect(pageDisclosure).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(pageDisclosure);
+    expect(pageDisclosure).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/sports betting/)).toBeInTheDocument();
-    expect(screen.getByText(/Waktu: 30 Sep 2026, 20\.00/)).toBeInTheDocument();
-    expect(screen.getAllByText("DILEWATI")).toHaveLength(3);
 
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/scans/history-02"),
       expect.objectContaining({ credentials: "include" }),
     );
+    // Saat sub-view detail terbuka, tabel daftar riwayat tidak terlihat
+    expect(screen.queryByRole("table", { name: /tabel riwayat/i })).not.toBeInTheDocument();
 
-    const deleteButtons = screen.getAllByRole("button", { name: "Hapus" });
-    fireEvent.click(deleteButtons[1]);
-    expect(confirm).toHaveBeenCalledWith("Hapus riwayat pemeriksaan ini?");
-    expect(
-      screen.getByRole("heading", { name: "https://second.fixture.local/selected" }),
-    ).toBeInTheDocument();
+    // Kembali ke daftar riwayat untuk menguji menu hapus pada baris kedua
+    fireEvent.click(screen.getByRole("button", { name: /kembali ke riwayat/i }));
+    await waitFor(() => expect(screen.getByText("Local fixture")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /kembali ke riwayat/i })).not.toBeInTheDocument();
+
+    // Buka menu tindakan pada baris kedua
+    const menuTriggers = screen.getAllByRole("button", { name: /menu tindakan/i });
+    fireEvent.click(menuTriggers[1]);
+    const deleteMenuItem = await screen.findByRole("menuitem", { name: /hapus catatan/i });
+    fireEvent.click(deleteMenuItem);
+
+    // Dialog konfirmasi harus terbuka dengan tombol Batal dan Hapus
+    expect(screen.getByRole("heading", { name: "Hapus catatan pemindaian?" })).toBeInTheDocument();
+    const cancelBtn = screen.getByRole("button", { name: "Batal" });
+
+    // Uji batal: klik Batal menutup dialog tanpa memanggil DELETE
+    fireEvent.click(cancelBtn);
+    expect(screen.queryByRole("heading", { name: "Hapus catatan pemindaian?" })).not.toBeInTheDocument();
     expect(
       fetch.mock.calls.some(([, options]) => options?.method === "DELETE"),
     ).toBe(false);
 
-    confirm.mockReturnValue(true);
-    fireEvent.click(screen.getAllByRole("button", { name: "Hapus" })[1]);
+    // Buka menu kembali dan konfirmasi Hapus
+    fireEvent.click(screen.getAllByRole("button", { name: /menu tindakan/i })[1]);
+    const deleteMenuItem2 = await screen.findByRole("menuitem", { name: /hapus catatan/i });
+    fireEvent.click(deleteMenuItem2);
+    fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
     await waitFor(() => expect(screen.getByText("Local fixture")).toBeInTheDocument());
     expect(
       screen.queryByText("https://second.fixture.local/selected"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("DETAIL RIWAYAT")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /kembali ke riwayat/i })).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/scans/history-02"),
       expect.objectContaining({
@@ -884,14 +954,14 @@ describe("Dashboard", () => {
 
     navigateTo("Situs Web");
     expect(
-      await screen.findByRole("heading", { name: "Daftar situs pemantauan" }),
+      await screen.findByRole("heading", { name: "Manajemen situs", level: 1 }),
     ).toBeInTheDocument();
 
     expect(screen.getByText("Dinas Kominfo Sumbawa")).toBeInTheDocument();
-    expect(screen.getByText("https://kominfo.sumbawakab.go.id/")).toBeInTheDocument();
-    expect(screen.getByText("AKTIF")).toBeInTheDocument();
+    expect(screen.getByText("kominfo.sumbawakab.go.id")).toBeInTheDocument();
+    expect(screen.getByText("Aktif", { selector: ".ui-status-badge__label" })).toBeInTheDocument();
     expect(screen.getByText("BKD Sumbawa")).toBeInTheDocument();
-    expect(screen.getByText("NONAKTIF")).toBeInTheDocument();
+    expect(screen.getByText("Nonaktif", { selector: ".ui-status-badge__label" })).toBeInTheDocument();
 
     const searchInput = screen.getByLabelText("Cari situs");
     fireEvent.change(searchInput, { target: { value: "Kominfo" } });
@@ -899,25 +969,21 @@ describe("Dashboard", () => {
     expect(screen.queryByText("BKD Sumbawa")).not.toBeInTheDocument();
 
     fireEvent.change(searchInput, { target: { value: "" } });
-    const statusSelect = screen.getByLabelText("Filter status:");
-    fireEvent.change(statusSelect, { target: { value: "inactive" } });
+    fireEvent.click(screen.getByRole("radio", { name: /^Nonaktif/i }));
     expect(screen.getByText("BKD Sumbawa")).toBeInTheDocument();
     expect(screen.queryByText("Dinas Kominfo Sumbawa")).not.toBeInTheDocument();
 
-    fireEvent.change(statusSelect, { target: { value: "all" } });
-    expect(screen.getByText("Dinas Kominfo Sumbawa")).toBeInTheDocument();
-    expect(screen.getByText("BKD Sumbawa")).toBeInTheDocument();
-
-    // Verify filter pills also filter correctly
-    fireEvent.click(screen.getByRole("button", { name: /^Aktif\b/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Aktif/i }));
     expect(screen.getByText("Dinas Kominfo Sumbawa")).toBeInTheDocument();
     expect(screen.queryByText("BKD Sumbawa")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Semua\b/i }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Semua/i }));
     expect(screen.getByText("Dinas Kominfo Sumbawa")).toBeInTheDocument();
     expect(screen.getByText("BKD Sumbawa")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan" }));
+    // Nonaktifkan melalui Menu eksplisit
+    fireEvent.click(screen.getByRole("button", { name: "Menu tindakan untuk Dinas Kominfo Sumbawa" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Nonaktifkan" }));
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
         expect.stringContaining("/api/v1/sites/site-101"),
@@ -926,25 +992,32 @@ describe("Dashboard", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /tambah situs/i }));
-    expect(screen.getByRole("heading", { name: "Tambah Situs Baru" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tambah situs baru" })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Nama instansi"), {
+    fireEvent.change(screen.getByLabelText(/Nama instansi/i), {
       target: { value: "Inspektorat Sumbawa" },
     });
-    fireEvent.change(screen.getByLabelText("URL situs"), {
+    fireEvent.change(screen.getByLabelText(/^URL situs/i), {
       target: { value: "https://inspektorat.sumbawakab.go.id/" },
     });
     fireEvent.click(screen.getByRole("button", { name: /simpan situs/i }));
     await waitFor(() => expect(screen.getByText("Inspektorat Sumbawa")).toBeInTheDocument());
 
-    confirm.mockReturnValue(false);
-    fireEvent.click(screen.getByLabelText("Hapus BKD Sumbawa"));
-    expect(confirm).toHaveBeenCalled();
+    // Hapus melalui Menu -> ConfirmDialog (Batal tidak menghapus; Hapus menghapus; tanpa window.confirm)
+    fireEvent.click(screen.getByRole("button", { name: "Menu tindakan untuk BKD Sumbawa" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus situs" }));
+    expect(screen.getByRole("heading", { name: "Hapus situs terdaftar?" })).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.queryByRole("heading", { name: "Hapus situs terdaftar?" })).not.toBeInTheDocument();
     expect(screen.getByText("BKD Sumbawa")).toBeInTheDocument();
 
-    confirm.mockReturnValue(true);
-    fireEvent.click(screen.getByLabelText("Hapus BKD Sumbawa"));
+    fireEvent.click(screen.getByRole("button", { name: "Menu tindakan untuk BKD Sumbawa" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus situs" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
     await waitFor(() => expect(screen.queryByText("BKD Sumbawa")).not.toBeInTheDocument());
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("selects all active sites, starts batch scan, and displays separate results with status", async () => {
@@ -1018,27 +1091,29 @@ describe("Dashboard", () => {
     await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
 
     navigateTo("Pemindaian");
+    fireEvent.click(screen.getByRole("radio", { name: "Semua situs aktif" }));
     await waitFor(() => {
-      expect(screen.getByText("Dinas Kesehatan")).toBeInTheDocument();
-      expect(screen.getByText("Dinas Pendidikan")).toBeInTheDocument();
+      expect(screen.getByText(/2 situs aktif akan dipindai/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Pilih semua situs aktif" }));
-    expect(screen.getByText("2 situs dipilih")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /sesuaikan daftar situs/i }));
+    expect(screen.getByText("Dinas Kesehatan")).toBeInTheDocument();
+    expect(screen.getByText("Dinas Pendidikan")).toBeInTheDocument();
+    expect(screen.getByText(/2 dipilih/i)).toBeInTheDocument();
 
-    const startButton = screen.getByRole("button", { name: /mulai pemeriksaan/i });
+    const startButton = screen.getByRole("button", { name: /mulai pemindaian/i });
     expect(startButton).toBeInTheDocument();
     fireEvent.click(startButton);
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: "Hasil pemeriksaan situs terdaftar" }),
+        screen.getByRole("heading", { name: "Hasil pemindaian massal", level: 1 }),
       ).toBeInTheDocument();
     });
 
-    expect(screen.getByText("SEBAGIAN BERHASIL")).toBeInTheDocument();
-    expect(screen.getAllByText("BERHASIL").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("GAGAL")).toBeInTheDocument();
+    expect(screen.getByText("Sebagian gagal")).toBeInTheDocument();
+    expect(screen.getAllByText("Selesai").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Gagal").length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByText("Koneksi ke situs gagal (timeout)."),
     ).toBeInTheDocument();
@@ -1135,10 +1210,11 @@ describe("Dashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("Pemantauan Harian OPD")).toBeInTheDocument();
       expect(screen.getByText("Semua situs aktif")).toBeInTheDocument();
-      expect(screen.getByText("AKTIF")).toBeInTheDocument();
+      expect(screen.getByText("Aktif", { selector: ".ui-status-badge__label" })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu tindakan untuk Pemantauan Harian OPD" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Nonaktifkan" }));
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
         expect.stringContaining("/api/v1/schedules/sched-1"),
@@ -1146,7 +1222,7 @@ describe("Dashboard", () => {
       );
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /jalankan/i }));
+    fireEvent.click(screen.getByRole("button", { name: /jalankan sekarang/i }));
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith(
         expect.stringContaining("/api/v1/schedules/sched-1/run-now"),
@@ -1157,10 +1233,10 @@ describe("Dashboard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /tambah jadwal/i }));
     expect(
-      screen.getByRole("heading", { name: "Buat Jadwal Pemeriksaan Baru" }),
+      screen.getByRole("heading", { name: "Tambah jadwal baru" }),
     ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Nama jadwal"), {
+    fireEvent.change(screen.getByLabelText(/Nama jadwal/i), {
       target: { value: "Jadwal Mingguan Diskominfo" },
     });
     fireEvent.click(screen.getByRole("button", { name: /simpan jadwal/i }));
@@ -1226,25 +1302,25 @@ describe("Dashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("Diskominfo Sumbawa")).toBeInTheDocument();
       expect(screen.getByText("Dinkes Sumbawa")).toBeInTheDocument();
-      expect(screen.getByText("MANUAL")).toBeInTheDocument();
-      expect(screen.getByText("TERJADWAL")).toBeInTheDocument();
+      expect(screen.getByText("Manual", { selector: ".ui-badge__text" })).toBeInTheDocument();
+      expect(screen.getByText("Terjadwal", { selector: ".ui-badge__text" })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Terjadwal" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Terjadwal" }));
     await waitFor(() => {
       expect(lastSourceParam).toBe("SCHEDULED");
       expect(screen.getByText("Dinkes Sumbawa")).toBeInTheDocument();
       expect(screen.queryByText("Diskominfo Sumbawa")).not.toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Manual" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Manual" }));
     await waitFor(() => {
       expect(lastSourceParam).toBe("MANUAL");
       expect(screen.getByText("Diskominfo Sumbawa")).toBeInTheDocument();
       expect(screen.queryByText("Dinkes Sumbawa")).not.toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Semua" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Semua" }));
     await waitFor(() => {
       expect(lastSourceParam).toBe(null);
       expect(screen.getByText("Diskominfo Sumbawa")).toBeInTheDocument();
@@ -1274,7 +1350,7 @@ describe("Dashboard", () => {
     expect(screen.getByText("Teks dan elemen HTML halaman")).toBeInTheDocument();
     expect(screen.getByText("Tautan dan pengalihan")).toBeInTheDocument();
     expect(screen.getByText("Perubahan halaman terhadap kondisi acuan")).toBeInTheDocument();
-    // A4: Verifikasi bahwa Landing Page tidak memanggil API /api/v1/sites
+    // Verifikasi bahwa Landing Page tidak memanggil API /api/v1/sites
     expect(sitesApiCalled).toBe(false);
   });
 
@@ -1299,7 +1375,7 @@ describe("Dashboard", () => {
     // B3: Algoritma Aho-Corasick tidak boleh dicantumkan pada teks publik
     expect(screen.queryByText(/Aho-Corasick/i)).toBeNull();
 
-    // A2: Footer memuat hak cipta dan keterangan prototipe penelitian
+    // Footer memuat hak cipta dan keterangan prototipe penelitian
     expect(screen.getByText(/Prototipe Penelitian/i)).toBeInTheDocument();
     expect(screen.getByText(/Hak cipta dilindungi undang-undang/i)).toBeInTheDocument();
   });
@@ -1355,13 +1431,33 @@ describe("Dashboard", () => {
 
     navigateTo("Hasil Deteksi");
     await waitFor(() => {
-      expect(screen.getByText("CRAWL ERROR")).toBeInTheDocument();
-      expect(screen.getByText("GAGAL DIPERIKSA")).toBeInTheDocument();
+      expect(screen.getByText("Gagal terhubung")).toBeInTheDocument();
+      expect(screen.getAllByText("Gagal").length).toBeGreaterThanOrEqual(1);
       expect(
         screen.getByText(/Pemeriksaan robots\.txt gagal: Host target tidak dapat dijangkau/i),
       ).toBeInTheDocument();
-      expect(screen.getAllByText("DILEWATI").length).toBeGreaterThanOrEqual(3);
-      expect(screen.queryByText("TIDAK DITEMUKAN INDIKASI")).not.toBeInTheDocument();
+      expect(screen.getAllByText("Dilewati").length).toBeGreaterThanOrEqual(3);
+      expect(document.querySelector(".ui-status-badge--clean")).toBeNull();
+    });
+  });
+
+  it("updates document.title per route and moves focus to h1 on navigation", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
+    expect(document.title).toBe("Ringkasan - Pemantauan Web Pemkab Sumbawa");
+
+    navigateTo("Pemindaian");
+    const scanHeading = await screen.findByRole("heading", { name: "Pemindaian", level: 1 });
+    expect(document.title).toBe("Pemindaian - Pemantauan Web Pemkab Sumbawa");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(scanHeading);
+    });
+
+    navigateTo("Riwayat Pemindaian");
+    const historyHeading = await screen.findByRole("heading", { name: /riwayat pemindaian/i, level: 1 });
+    expect(document.title).toBe("Riwayat Pemeriksaan - Pemantauan Web Pemkab Sumbawa");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(historyHeading);
     });
   });
 });

@@ -32,6 +32,11 @@ export function AppShell({
     }
   });
 
+  // 1b. Status Tablet (768px - 1199px)
+  const [isTablet, setIsTablet] = useState(() => {
+    return typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1200;
+  });
+
   // 2. Status Overlay Expanded (Khusus Tablet 768-1199px)
   const [isExpandedOverlay, setIsExpandedOverlay] = useState(false);
 
@@ -52,10 +57,12 @@ export function AppShell({
   // Listener resize untuk reset status off-canvas & overlay saat berganti ukuran layar
   useEffect(() => {
     function handleResize() {
-      if (window.innerWidth >= 1200) {
+      const w = window.innerWidth;
+      setIsTablet(w >= 768 && w < 1200);
+      if (w >= 1200) {
         setIsExpandedOverlay(false);
         setIsDrawerOpen(false);
-      } else if (window.innerWidth >= 768) {
+      } else if (w >= 768) {
         setIsDrawerOpen(false);
       }
     }
@@ -134,7 +141,7 @@ export function AppShell({
         activeRoute={activeRoute}
         onNavigate={onNavigate}
         onLogout={onLogout}
-        collapsed={collapsed}
+        collapsed={isTablet ? true : collapsed}
         onToggleCollapse={handleToggleCollapse}
         isDrawerOpen={isDrawerOpen}
         isExpandedOverlay={isExpandedOverlay}

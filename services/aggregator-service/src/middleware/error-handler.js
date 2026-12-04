@@ -7,6 +7,13 @@ function handleError(error, response, logger = console) {
   }
 
   if (error instanceof HttpError) {
+    if (error.headers && typeof error.headers === "object") {
+      for (const [name, value] of Object.entries(error.headers)) {
+        if (value !== undefined && value !== null) {
+          response.setHeader(name, String(value));
+        }
+      }
+    }
     sendJson(response, error.statusCode, {
       success: false,
       error: { code: error.code, message: error.message },

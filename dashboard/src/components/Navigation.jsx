@@ -20,6 +20,7 @@ import React, { useRef } from "react";
 
 export function SegmentedControl({
   items = [],
+  options,
   value,
   onChange,
   size = "md",
@@ -28,11 +29,12 @@ export function SegmentedControl({
   ...rest
 }) {
   const containerRef = useRef(null);
+  const actualItems = options || items;
 
   const handleKeyDown = (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
 
-    const enabledItems = items.filter((item) => !item.disabled);
+    const enabledItems = actualItems.filter((item) => !item.disabled);
     const currentIndex = enabledItems.findIndex((item) => item.value === value);
     if (currentIndex === -1) return;
 
@@ -67,16 +69,17 @@ export function SegmentedControl({
       onKeyDown={handleKeyDown}
       {...rest}
     >
-      {items.map((item) => {
+      {actualItems.map((item) => {
         const isSelected = item.value === value;
         return (
           <button
             key={item.value}
             type="button"
-            disabled={item.disabled}
-            role={isRadio ? "radio" : "tab"}
+            role={isRadio ? "radio" : undefined}
+            aria-label={item.ariaLabel || (typeof item.label === "string" ? item.label : undefined)}
             aria-checked={isRadio ? isSelected : undefined}
-            aria-selected={!isRadio ? isSelected : undefined}
+            aria-pressed={!isRadio ? isSelected : undefined}
+            disabled={item.disabled}
             tabIndex={isSelected ? 0 : -1}
             onClick={() => !item.disabled && onChange?.(item.value)}
             className={[

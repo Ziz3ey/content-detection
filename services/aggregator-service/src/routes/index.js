@@ -46,6 +46,7 @@ async function routeRequest(
   notificationService,
   notifications,
   scanWorker,
+  loginRateLimiter = null,
 ) {
   const { pathname } = new URL(request.url, "http://localhost");
 
@@ -63,7 +64,7 @@ async function routeRequest(
     if (request.method !== "POST") {
       throw new HttpError(405, "METHOD_NOT_ALLOWED", "Method tidak diizinkan.");
     }
-    await loginController(request, response, auth);
+    await loginController(request, response, auth, loginRateLimiter);
     return;
   }
 

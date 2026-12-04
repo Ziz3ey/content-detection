@@ -43,6 +43,11 @@ export function Sidebar({
   onCloseDrawer,
   user = "admin",
 }) {
+  const userName =
+    typeof user === "object"
+      ? (user?.displayName || user?.username || user?.name || "Administrator")
+      : (user || "Administrator");
+
   const getInitials = (name) => {
     if (!name) return "AD";
     const parts = name.trim().split(/\s+/);
@@ -139,11 +144,11 @@ export function Sidebar({
       <div className="shell-sidebar__bottom">
         <div className="shell-sidebar__user">
           <div className="shell-user-avatar" aria-hidden="true">
-            {getInitials(user)}
+            {getInitials(userName)}
           </div>
           {!isEffectivelyCollapsed && (
             <div className="shell-user-info">
-              <span className="shell-user-info__name">{user || "Administrator"}</span>
+              <span className="shell-user-info__name">{userName}</span>
               <span className="shell-user-info__role">Administrator</span>
             </div>
           )}

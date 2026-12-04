@@ -7,6 +7,8 @@ const MAX_HTML_LENGTH = 1024 * 1024;
 const MAX_REQUEST_BYTES =
   2 * MAX_HTML_LENGTH * 6 + MAX_TEXT_LENGTH * 6 + MAX_URL_LENGTH * 6 + 16384;
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3004;
+const DEFAULT_LOGIN_RATE_LIMIT_MAX = 5;
+const DEFAULT_LOGIN_RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 
 const DEFAULT_SERVICE_SETTINGS = Object.freeze({
   crawler: Object.freeze({ url: "http://localhost:3001", timeoutMs: 120000 }),
@@ -143,6 +145,21 @@ function readTimeout(environment, name, fallback) {
   return value;
 }
 
+function readLoginRateLimitConfig(environment = process.env) {
+  const maxRaw = environment.LOGIN_RATE_LIMIT_MAX;
+  const windowRaw = environment.LOGIN_RATE_LIMIT_WINDOW_MS;
+  return {
+    maxAttempts:
+      maxRaw === undefined || maxRaw === ""
+        ? DEFAULT_LOGIN_RATE_LIMIT_MAX
+        : readTimeout(environment, "LOGIN_RATE_LIMIT_MAX", DEFAULT_LOGIN_RATE_LIMIT_MAX),
+    windowMs:
+      windowRaw === undefined || windowRaw === ""
+        ? DEFAULT_LOGIN_RATE_LIMIT_WINDOW_MS
+        : readTimeout(environment, "LOGIN_RATE_LIMIT_WINDOW_MS", DEFAULT_LOGIN_RATE_LIMIT_WINDOW_MS),
+  };
+}
+
 function readAuthConfig(environment) {
   const username = environment.ADMIN_USERNAME;
   const passwordHash = environment.ADMIN_PASSWORD_HASH;
@@ -230,6 +247,7 @@ function loadAggregatorConfig(environment = process.env) {
       environment.DASHBOARD_ORIGIN || "http://localhost:5173",
     ),
     auth: readAuthConfig(environment),
+    loginRateLimit: readLoginRateLimitConfig(environment),
     smtp: readSmtpConfig(environment),
     services: {
       textDetection: {
@@ -294,5 +312,6 @@ module.exports = {
   loadAggregatorConfig,
   loadAggregatorEnv,
   parseEnvFile,
+  readLoginRateLimitConfig,
   readSmtpConfig,
 };

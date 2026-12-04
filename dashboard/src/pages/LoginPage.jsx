@@ -28,7 +28,7 @@ export function LoginPage({ onLogin, error, busy, onBackToLanding }) {
   const [validationError, setValidationError] = useState("");
 
   useEffect(() => {
-    document.title = "Masuk — Content Detection";
+    document.title = "Masuk - Pemantauan Web Pemkab Sumbawa";
   }, []);
 
   function handleSubmit(event) {

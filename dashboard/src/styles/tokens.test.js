@@ -73,6 +73,8 @@ describe("Token Synchronization Test (tokens.css <-> tokens.js)", () => {
       ["--color-cat-link-soft", tokens.categories.linkSoft],
       ["--color-cat-link-border", tokens.categories.linkBorder],
       ["--color-cat-defacement", tokens.categories.defacement],
+      ["--color-cat-defacement-soft", tokens.categories.defacementSoft],
+      ["--color-cat-defacement-border", tokens.categories.defacementBorder],
     ];
 
     for (const [varName, jsValue] of mappings) {

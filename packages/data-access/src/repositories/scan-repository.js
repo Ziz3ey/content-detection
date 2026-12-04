@@ -219,8 +219,7 @@ function normalizeScan(scan) {
     );
   }
 
-  const scanSource =
-    scan.scanSource === "SCHEDULED" ? "SCHEDULED" : "MANUAL";
+  const scanSource = scan.scanSource === "SCHEDULED" ? "SCHEDULED" : "MANUAL";
 
   const officerEmail =
     typeof scan.officerEmail === "string" && scan.officerEmail.trim().length > 0
@@ -307,7 +306,9 @@ class ScanRepository {
     this.findByIdStatement = database.prepare(
       "SELECT * FROM scans WHERE id = ?",
     );
-    this.deleteByIdStatement = database.prepare("DELETE FROM scans WHERE id = ?");
+    this.deleteByIdStatement = database.prepare(
+      "DELETE FROM scans WHERE id = ?",
+    );
     this.findByUrlStatement = database.prepare(
       "SELECT * FROM scans WHERE url = ? ORDER BY scanned_at DESC, id DESC",
     );
@@ -389,7 +390,9 @@ class ScanRepository {
         : null;
     try {
       if (filterSource) {
-        return this.findRecentFilteredStatement.all(filterSource, limit).map(mapRow);
+        return this.findRecentFilteredStatement
+          .all(filterSource, limit)
+          .map(mapRow);
       }
       return this.findRecentStatement.all(limit).map(mapRow);
     } catch (error) {

@@ -71,7 +71,7 @@ export function Alert({
       </div>
 
       <div className="ui-alert__content">
-        {title && <h4 className="ui-alert__title">{title}</h4>}
+        {title && <p className="ui-alert__title">{title}</p>}
         <div className="ui-alert__body">{children}</div>
       </div>
 
@@ -132,7 +132,7 @@ export function EmptyState({
       <div className="ui-empty-state__icon" aria-hidden="true">
         {React.isValidElement(Icon) ? Icon : <Icon size={32} />}
       </div>
-      <h3 className="ui-empty-state__title">{title}</h3>
+      <h2 className="ui-empty-state__title">{title}</h2>
       {description && (
         <p className="ui-empty-state__desc">{description}</p>
       )}
@@ -153,7 +153,7 @@ export function PageHeader({
       {breadcrumb && <div className="ui-page-header__breadcrumb">{breadcrumb}</div>}
       <div className="ui-page-header__main">
         <div className="ui-page-header__title-wrap">
-          <h1 className="ui-page-header__title">{title}</h1>
+          <h1 className="ui-page-header__title" tabIndex={-1}>{title}</h1>
           {description && (
             <p className="ui-page-header__description">{description}</p>
           )}

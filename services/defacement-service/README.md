@@ -92,4 +92,4 @@ Jalankan `npm test` dari direktori service. Test memakai fixture HTML sintetis d
 
 ## Posisi arsitektur dan batasan
 
-Pada tahap berikutnya crawler dapat mengirim hasil halaman ke Defacement Detection Service. Integrasi tersebut belum dibuat. Belum ada database, dashboard, aggregator, ML, evaluasi metrik, atau mekanisme untuk memastikan defacement.
+Service ini mengevaluasi perubahan konten, judul halaman, dan indikasi pola defacement dibandingkan HTML acuan (`baseline`) sebagai salah satu komponen pemeriksa pada `aggregator-service`.

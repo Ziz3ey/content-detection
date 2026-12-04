@@ -14,6 +14,10 @@ import {
   TableRow,
   TableCell,
   BrandMark,
+  Menu,
+  MenuItem,
+  MenuDivider,
+  PageHeader,
 } from "./index.js";
 import { Shield, Trash2 } from "lucide-react";
 
@@ -22,7 +26,7 @@ afterEach(() => {
 });
 
 describe("Pustaka Komponen Dasar (Base Components)", () => {
-  describe("B1. Button & IconButton", () => {
+  describe("Button & IconButton", () => {
     it("klik tombol biasa memanggil handler onClick", () => {
       const handleClick = vi.fn();
       render(<Button onClick={handleClick}>Simpan</Button>);
@@ -65,7 +69,7 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
     });
   });
 
-  describe("B2. Field & Input", () => {
+  describe("Field & Input", () => {
     it("label terhubung otomatis ke input lewat id dan htmlFor", () => {
       render(
         <Field label="Alamat Website" hint="Masukkan domain resmi">
@@ -100,7 +104,7 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
     });
   });
 
-  describe("B3. StatusBadge", () => {
+  describe("StatusBadge", () => {
     it("selalu merender teks deskriptif dan ikon, bukan hanya mengandalkan warna", () => {
       const { container } = render(<StatusBadge status="clean" />);
       const badge = screen.getByText("Bebas indikasi");
@@ -115,9 +119,31 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
       render(<StatusBadge status="indicated">Ditemukan 3 Temuan</StatusBadge>);
       expect(screen.getByText("Ditemukan 3 Temuan")).toBeInTheDocument();
     });
+
+    it("menggunakan pemetaan nada tunggal yang akurat dan tidak pernah menganggap status tidak dikenal sebagai hijau (clean)", () => {
+      const { container, rerender } = render(<StatusBadge status="indicated" />);
+      expect(container.querySelector(".ui-badge")).toHaveClass("ui-badge--danger");
+      expect(container.querySelector(".ui-badge")).not.toHaveClass("ui-badge--success");
+
+      rerender(<StatusBadge status="clean" />);
+      expect(container.querySelector(".ui-badge")).toHaveClass("ui-badge--success");
+
+      rerender(<StatusBadge status="failed" />);
+      expect(container.querySelector(".ui-badge")).toHaveClass("ui-badge--warning");
+
+      rerender(<StatusBadge status="running" />);
+      expect(container.querySelector(".ui-badge")).toHaveClass("ui-badge--info");
+
+      rerender(<StatusBadge status="pending" />);
+      expect(container.querySelector(".ui-badge")).toHaveClass("ui-badge--neutral");
+
+      rerender(<StatusBadge status="bad" />);
+      expect(container.querySelector(".ui-badge")).toHaveClass("ui-badge--neutral");
+      expect(container.querySelector(".ui-badge")).not.toHaveClass("ui-badge--success");
+    });
   });
 
-  describe("B5. Table & TableRow", () => {
+  describe("Table & TableRow", () => {
     it("menekan tombol Enter pada TableRow yang memiliki onRowClick memicu handler", () => {
       const handleRowClick = vi.fn();
       render(
@@ -142,7 +168,7 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
     });
   });
 
-  describe("B6. Modal & ConfirmDialog", () => {
+  describe("Modal & ConfirmDialog", () => {
     function ModalTester() {
       const [isOpen, setIsOpen] = useState(false);
       return (
@@ -219,7 +245,7 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
     });
   });
 
-  describe("B8. SegmentedControl", () => {
+  describe("SegmentedControl", () => {
     function SegmentedTester() {
       const [val, setVal] = useState("a");
       return (
@@ -258,7 +284,7 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
     });
   });
 
-  describe("B9. BrandMark", () => {
+  describe("BrandMark", () => {
     it("merender teks identitas resmi Pemkab dan Kominfosandi", () => {
       render(<BrandMark variant="full" />);
       expect(screen.getByText("Pemerintah Kabupaten Sumbawa")).toBeInTheDocument();
@@ -267,14 +293,153 @@ describe("Pustaka Komponen Dasar (Base Components)", () => {
       ).toBeInTheDocument();
     });
 
-    it("merender varian compact dengan teks Content Detection", () => {
+    it("merender varian compact dengan teks Content Detection dan Diskominfotiksandi · Kab. Sumbawa", () => {
       render(<BrandMark variant="compact" />);
       expect(screen.getByText("Content Detection")).toBeInTheDocument();
+      expect(screen.getByText("Diskominfotiksandi")).toBeInTheDocument();
+      expect(screen.getByText("Kab. Sumbawa")).toBeInTheDocument();
+    });
+
+    it("merender lambang resmi Pemerintah Kabupaten Sumbawa saat aset tersedia", () => {
+      render(<BrandMark variant="full" />);
+      expect(screen.getByAltText("Lambang Pemerintah Kabupaten Sumbawa")).toBeInTheDocument();
     });
 
     it("merender monogram fallback 'CD' bila file logo resmi tidak ada", () => {
-      render(<BrandMark variant="full" />);
+      render(<BrandMark variant="full" logoSrc={null} />);
       expect(screen.getByText("CD")).toBeInTheDocument();
+    });
+  });
+
+  describe("Menu & MenuItem (Menu Tindakan)", () => {
+    it("pembukaan menu dengan klik atau tombol keyboard Enter", async () => {
+      render(
+        <Menu label="Tindakan">
+          <MenuItem label="Kirim email" />
+          <MenuItem label="Ekspor PDF" />
+        </Menu>
+      );
+
+      const triggerBtn = screen.getByRole("button", { name: "Tindakan" });
+      expect(triggerBtn).toHaveAttribute("aria-haspopup", "menu");
+      expect(triggerBtn).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      // Buka dengan Enter
+      fireEvent.keyDown(triggerBtn, { key: "Enter" });
+      expect(triggerBtn).toHaveAttribute("aria-expanded", "true");
+
+      const menu = await screen.findByRole("menu");
+      expect(menu).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Kirim email" })).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: "Ekspor PDF" })).toBeInTheDocument();
+    });
+
+    it("navigasi panah berpindah item dan Esc menutup menu serta mengembalikan fokus", async () => {
+      render(
+        <Menu label="Opsi">
+          <MenuItem label="Item 1" />
+          <MenuItem label="Item 2" />
+          <MenuItem label="Item 3" />
+        </Menu>
+      );
+
+      const triggerBtn = screen.getByRole("button", { name: "Opsi" });
+      fireEvent.keyDown(triggerBtn, { key: "ArrowDown" });
+
+      const menu = await screen.findByRole("menu");
+      const items = screen.getAllByRole("menuitem");
+
+      // Item pertama harus aktif/fokus setelah timeout
+      await waitFor(() => {
+        expect(document.activeElement).toBe(items[0]);
+      });
+
+      // Panah bawah ke item 2
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(items[1]);
+
+      // Panah bawah ke item 3
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(items[2]);
+
+      // Panah bawah wrap-around kembali ke item 1
+      fireEvent.keyDown(menu, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(items[0]);
+
+      // Tekan Esc untuk menutup
+      fireEvent.keyDown(menu, { key: "Escape" });
+      await waitFor(() => {
+        expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      });
+      expect(document.activeElement).toBe(triggerBtn);
+    });
+
+    it("memilih item memanggil handler onSelect dan menutup menu", async () => {
+      const handleSelect = vi.fn();
+      render(
+        <Menu label="Aksi">
+          <MenuItem label="Unduh berkas" onSelect={handleSelect} />
+        </Menu>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
+      const item = await screen.findByRole("menuitem", { name: "Unduh berkas" });
+
+      fireEvent.click(item);
+      expect(handleSelect).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    });
+
+    it("item danger memiliki kelas khusus dan item disabled tidak dapat dipilih", async () => {
+      const handleDanger = vi.fn();
+      const handleDisabled = vi.fn();
+      render(
+        <Menu label="Aksi Khusus">
+          <MenuItem label="Hapus data" danger onSelect={handleDanger} />
+          <MenuItem label="Fitur nonaktif" disabled onSelect={handleDisabled} />
+        </Menu>
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Aksi Khusus" }));
+
+      const dangerItem = await screen.findByRole("menuitem", { name: "Hapus data" });
+      expect(dangerItem).toHaveClass("ui-menu__item--danger");
+
+      const disabledItem = screen.getByRole("menuitem", { name: "Fitur nonaktif" });
+      expect(disabledItem).toHaveClass("ui-menu__item--disabled");
+      expect(disabledItem).toBeDisabled();
+
+      fireEvent.click(disabledItem);
+      expect(handleDisabled).not.toHaveBeenCalled();
+      expect(screen.getByRole("menu")).toBeInTheDocument(); // Menu tetap terbuka karena klik diabaikan
+    });
+  });
+
+  describe("PageHeader", () => {
+    it("menempatkan kontainer judul di atas dan slot aksi setelahnya dalam struktur flex responsif", () => {
+      const { container } = render(
+        <PageHeader
+          title="Riwayat pemindaian"
+          description="Seluruh pemindaian manual dan terjadwal."
+          action={
+            <div className="hs-header-actions">
+              <Button variant="secondary">Ekspor CSV</Button>
+              <Button variant="secondary">Perbarui</Button>
+            </div>
+          }
+        />
+      );
+
+      const header = container.querySelector("header.ui-page-header");
+      const main = header.querySelector(".ui-page-header__main");
+      const titleWrap = main.children[0];
+      const actionWrap = main.children[1];
+
+      expect(titleWrap).toHaveClass("ui-page-header__title-wrap");
+      expect(actionWrap).toHaveClass("ui-page-header__action");
+      expect(titleWrap.querySelector(".ui-page-header__title")).toHaveTextContent("Riwayat pemindaian");
+      expect(actionWrap.querySelectorAll("button")).toHaveLength(2);
     });
   });
 });

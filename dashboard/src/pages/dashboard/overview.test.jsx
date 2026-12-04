@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import OverviewPage from "./OverviewPage.jsx";
 
-describe("OverviewPage (Redesain Ringkasan)", () => {
+describe("OverviewPage (Ringkasan Pemantauan)", () => {
   afterEach(() => {
     cleanup();
   });
@@ -42,8 +42,7 @@ describe("OverviewPage (Redesain Ringkasan)", () => {
         textDetection: {
           success: true,
           data: {
-            detected: true,
-            gambling: { detected: true, count: 2 },
+            detected: false,
           },
         },
       },
@@ -98,6 +97,29 @@ describe("OverviewPage (Redesain Ringkasan)", () => {
 
     fireEvent.click(scanBtn);
     expect(defaultProps.onNavigate).toHaveBeenCalledWith("pemeriksaan");
+  });
+
+  it("renders 4 new StatCards: Situs terdaftar, Situs terindikasi, Situs bebas indikasi, and Belum diperiksa", () => {
+    const testSites = [
+      { id: "s1", url: "https://sumbawakab.go.id", status: "active" },
+      { id: "s2", url: "https://dinkes.sumbawakab.go.id", status: "active" },
+      { id: "s3", url: "https://disdik.sumbawakab.go.id", status: "active" },
+    ];
+    const testScans = [
+      { id: "sc1", url: "https://sumbawakab.go.id", crawlStatus: "success" },
+      { id: "sc2", url: "https://dinkes.sumbawakab.go.id", crawlStatus: "success", findings: { gambling: 1 } },
+      // s3 tidak ada scan -> belum diperiksa
+    ];
+    render(<OverviewPage {...defaultProps} sites={testSites} history={testScans} />);
+
+    expect(screen.getByText(/^Situs terdaftar$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Situs terindikasi$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Situs bebas indikasi$/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Belum diperiksa$/i)).toBeInTheDocument();
+    expect(screen.getByText("Berdasarkan pemindaian terakhir")).toBeInTheDocument();
+    expect(screen.getByText("Belum dipindai atau pemindaian terakhir gagal")).toBeInTheDocument();
+    // Kartu Pemindaian terbaru sudah dipindah ke tabel
+    expect(screen.queryByText(/^Pemindaian terbaru$/i, { selector: ".ui-stat-card__label" })).not.toBeInTheDocument();
   });
 
   it("StatCard 'Situs terindikasi' is neutral (default tone) when 0", () => {
@@ -278,5 +300,63 @@ describe("OverviewPage (Redesain Ringkasan)", () => {
     render(<OverviewPage {...defaultProps} historyLoading={true} />);
     const dashes = screen.getAllByText("—");
     expect(dashes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("renders StatusBadge with accurate tone classes (danger for Terindikasi, success for Bebas indikasi, warning for Gagal) and no double card padding", () => {
+    const mixedScans = [
+      {
+        id: "sc-indicated",
+        url: "https://bappeda.sumbawakab.go.id",
+        scannedAt: "2026-11-09T09:00:00Z",
+        scanSource: "SCHEDULED",
+        crawlStatus: "success",
+        textDetection: { success: true, data: { detected: true } },
+      },
+      {
+        id: "sc-clean",
+        url: "https://sumbawakab.go.id",
+        scannedAt: "2026-11-09T08:00:00Z",
+        scanSource: "MANUAL",
+        crawlStatus: "success",
+        textDetection: { success: true, data: { detected: false } },
+      },
+      {
+        id: "sc-failed",
+        url: "https://dishub.sumbawakab.go.id",
+        scannedAt: "2026-11-09T07:00:00Z",
+        scanSource: "SCHEDULED",
+        crawlStatus: "failed",
+      },
+    ];
+
+    const { container } = render(
+      <OverviewPage {...defaultProps} history={mixedScans} />
+    );
+
+    const scansCard = container.querySelector(".ov-scans-card");
+    expect(scansCard).toHaveClass("ui-card--padding-none");
+
+    const indicatedLabel = screen.getByText("Terindikasi", {
+      selector: ".ui-status-badge__label",
+    });
+    const indicatedBadge = indicatedLabel.closest(".ui-badge");
+    expect(indicatedBadge).toHaveClass("ui-badge--danger");
+    expect(indicatedBadge).not.toHaveClass("ui-badge--success");
+
+    const cleanLabel = screen.getByText("Bebas indikasi", {
+      selector: ".ui-status-badge__label",
+    });
+    expect(cleanLabel.closest(".ui-badge")).toHaveClass("ui-badge--success");
+
+    const failedLabel = screen.getByText("Gagal", {
+      selector: ".ui-status-badge__label",
+    });
+    expect(failedLabel.closest(".ui-badge")).toHaveClass("ui-badge--warning");
+
+    // Host punya title lengkap untuk ellipsis
+    const hostEl = screen.getByText("bappeda.sumbawakab.go.id", {
+      selector: ".ov-site-host",
+    });
+    expect(hostEl).toHaveAttribute("title", "bappeda.sumbawakab.go.id");
   });
 });

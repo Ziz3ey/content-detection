@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { pdfColors } from "./styles/tokens.js";
+import { describeCrawlError, extractPageIssues } from "./pages/dashboard/scanHelpers.js";
 
 function sanitizeFilename(name) {
   if (!name) return "situs";
@@ -28,6 +29,68 @@ function formatDateShort(dateStr) {
   return date.toISOString().slice(0, 10);
 }
 
+function parseCrawlMetadata(scan) {
+  if (!scan?.crawlMetadata) return null;
+  if (typeof scan.crawlMetadata === "object") return scan.crawlMetadata;
+  try {
+    return JSON.parse(scan.crawlMetadata);
+  } catch {
+    return null;
+  }
+}
+
+function collectProblemEntries(page) {
+  const entries = [];
+  const issues = extractPageIssues(page);
+
+  if (issues.isCrawlFailed && issues.crawlError) {
+    entries.push({
+      url: page?.url || "-",
+      code:
+        issues.httpStatus && issues.httpStatus >= 400
+          ? `HTTP ${issues.httpStatus}`
+          : issues.crawlError.code || (issues.httpStatus ? `HTTP ${issues.httpStatus}` : "EROR"),
+      title: issues.crawlError.title,
+      message: issues.crawlError.message,
+      recommendation: issues.crawlError.recommendation,
+      severity: issues.crawlError.severity || "high",
+    });
+  } else if (issues.hasTechnicalObstacles) {
+    for (const warn of issues.crawlWarnings || []) {
+      entries.push({
+        url: warn.redirectTarget ? `${page?.url || "-"} -> ${warn.redirectTarget}` : page?.url || "-",
+        code: warn.code || "WARNING",
+        title: warn.title || "Peringatan Teknis",
+        message: warn.message || "Kendala teknis terdeteksi saat perayapan.",
+        recommendation: warn.recommendation || "Periksa konfigurasi server atau URL tujuan.",
+        severity: warn.severity || "medium",
+      });
+    }
+    if (issues.sslWarning) {
+      entries.push({
+        url: page?.url || "-",
+        code: issues.sslWarning.code || "SSL_WARNING",
+        title: issues.sslWarning.title || "Peringatan Sertifikat SSL",
+        message: issues.sslWarning.message || "Sertifikat SSL bermasalah.",
+        recommendation: "Periksa dan perbarui sertifikat SSL/TLS situs target.",
+        severity: "high",
+      });
+    }
+    for (const df of issues.detectorFailures || []) {
+      entries.push({
+        url: page?.url || "-",
+        code: df.code || "DETECTOR_FAILED",
+        title: `${df.detector} Gagal`,
+        message: df.message || "Detektor gagal memproses halaman.",
+        recommendation: "Periksa ulang layanan deteksi atau format halaman target.",
+        severity: "medium",
+      });
+    }
+  }
+
+  return { issues, entries };
+}
+
 /**
  * Ekspor Laporan PDF Resmi Pemindaian Situs Web
  */
@@ -51,21 +114,25 @@ export function exportScanReportPDF({
   const margin = 40;
   const contentWidth = pageWidth - margin * 2;
 
-  // Analisis statistik halaman
+  // Analisis statistik halaman dan kumpulkan seluruh URL bermasalah / kendala
   const totalPages = pages.length;
   let failedPages = 0;
+  let warningPages = 0;
   let indicatedPages = 0;
   let cleanPages = 0;
+  const problematicEntries = [];
 
   pages.forEach((page) => {
-    const isCrawlFailed =
-      page.crawl?.success === false ||
-      page.crawlStatus === "failed" ||
-      page.status === "failed";
-    if (isCrawlFailed) {
+    const { issues, entries } = collectProblemEntries(page);
+    if (entries.length > 0) {
+      problematicEntries.push(...entries);
+    }
+
+    if (issues.isCrawlFailed) {
       failedPages++;
       return;
     }
+
     const hasText =
       page.textDetection?.success === true &&
       page.textDetection?.data?.detected === true;
@@ -75,26 +142,50 @@ export function exportScanReportPDF({
     const hasLink =
       page.linkDetection?.success === true &&
       page.linkDetection?.data?.detected === true;
+    const hasSsl = Boolean(issues.sslWarning);
 
-    if (hasText || hasDefacement || hasLink) {
+    if (hasText || hasDefacement || hasLink || hasSsl) {
       indicatedPages++;
+    } else if (issues.hasTechnicalObstacles) {
+      warningPages++;
     } else {
       cleanPages++;
     }
   });
 
-  // Overall status label
+  if (crawlError && problematicEntries.length === 0) {
+    const info = describeCrawlError(crawlError, null);
+    problematicEntries.push({
+      url: url || "-",
+      code: info.httpStatus ? `HTTP ${info.httpStatus}` : info.code,
+      title: info.title,
+      message: info.message,
+      recommendation: info.recommendation,
+      severity: info.severity,
+    });
+  }
+
+  // Overall status label (pastikan kendala parsial atau peringatan TIDAK dilabeli AMAN)
   let overallStatus = "AMAN (TIDAK DITEMUKAN INDIKASI)";
   let overallColor = pdfColors.success;
-  if (indicatedPages > 0) {
+  if (indicatedPages > 0 && failedPages > 0) {
+    overallStatus = `TERINDIKASI (${indicatedPages} HAL.) & ${failedPages} HAL. GAGAL`;
+    overallColor = pdfColors.danger;
+  } else if (indicatedPages > 0) {
     overallStatus = `TERINDIKASI ANOMALI (${indicatedPages} HALAMAN)`;
     overallColor = pdfColors.danger;
-  } else if (failedPages > 0 && totalPages === failedPages) {
-    overallStatus = "TERKENDALA (PERAYAPAN GAGAL)";
+  } else if (failedPages > 0) {
+    overallStatus =
+      totalPages === failedPages
+        ? "TERKENDALA (PERAYAPAN GAGAL TOTAL)"
+        : `TERKENDALA (${failedPages} HALAMAN GAGAL DIAKSES)`;
+    overallColor = pdfColors.warning;
+  } else if (warningPages > 0) {
+    overallStatus = `TERKENDALA (${warningPages} HALAMAN PERINGATAN TEKNIS)`;
     overallColor = pdfColors.warning;
   }
 
-  // ── HEADER KOP CSIRT ──
+  // HEADER KOP CSIRT
   // Top Banner
   doc.setFillColor(...pdfColors.headerBg);
   doc.rect(0, 0, pageWidth, 75, "F");
@@ -135,7 +226,7 @@ export function exportScanReportPDF({
 
   curY += 18;
 
-  // ── SEKSI 1: IDENTITAS LAPORAN ──
+  // SEKSI 1: IDENTITAS LAPORAN
   autoTable(doc, {
     startY: curY,
     margin: { left: margin, right: margin },
@@ -157,7 +248,7 @@ export function exportScanReportPDF({
 
   curY = doc.lastAutoTable.finalY + 14;
 
-  // ── SEKSI 2: KARTU RINGKASAN STATISTIK ──
+  // SEKSI 2: KARTU RINGKASAN STATISTIK
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(...pdfColors.textMain);
@@ -171,7 +262,7 @@ export function exportScanReportPDF({
     { label: "Total Halaman", value: String(totalPages), color: pdfColors.primary },
     { label: "Terindikasi", value: String(indicatedPages), color: pdfColors.danger },
     { label: "Bebas Indikasi", value: String(cleanPages), color: pdfColors.success },
-    { label: "Gagal / Kendala", value: String(failedPages), color: pdfColors.warning },
+    { label: "Gagal / Kendala", value: String(failedPages + warningPages), color: pdfColors.warning },
   ];
 
   summaryCards.forEach((c, idx) => {
@@ -199,7 +290,7 @@ export function exportScanReportPDF({
 
   curY += cardHeight + 18;
 
-  // ── SEKSI 3: TABEL DETAIL HASIL PER HALAMAN ──
+  // SEKSI 3: TABEL DETAIL HASIL PER HALAMAN
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(...pdfColors.textMain);
@@ -207,12 +298,10 @@ export function exportScanReportPDF({
   curY += 8;
 
   const tableRows = pages.map((page, index) => {
-    const isCrawlFailed =
-      page.crawl?.success === false ||
-      page.crawlStatus === "failed" ||
-      page.status === "failed";
+    const issues = extractPageIssues(page);
+    const isCrawlFailed = issues.isCrawlFailed;
 
-    const httpCode = page.crawl?.status || page.httpStatus || (isCrawlFailed ? "ERR" : "200");
+    const httpCode = issues.httpStatus || (isCrawlFailed ? "ERR" : "200");
     const depth = page.depth ?? page.crawl?.depth ?? 0;
 
     // Deteksi Teks
@@ -257,19 +346,30 @@ export function exportScanReportPDF({
     }
 
     // Kesimpulan status
+    const sslWarn = issues.sslWarning;
     let outcome = "BEBAS";
     if (isCrawlFailed) {
-      const errMsg =
-        typeof page.crawl?.error === "string"
-          ? page.crawl.error
-          : page.crawl?.error?.message || "Gagal Crawl";
-      outcome = `KENDALA CRAWL: ${errMsg.slice(0, 40)}`;
+      const codePrefix = issues.httpStatus
+        ? `HTTP ${issues.httpStatus} - `
+        : issues.crawlError?.code
+          ? `${issues.crawlError.code} - `
+          : "";
+      const errTitle = issues.crawlError?.title || issues.crawlError?.message || "Gagal Crawl";
+      outcome = `KENDALA CRAWL: ${codePrefix}${errTitle}`.slice(0, 68);
     } else if (
       textStatus.startsWith("Indikasi") ||
       defaceStatus.includes("Perubahan") ||
       linkStatus.includes("Mencurigakan")
     ) {
-      outcome = "TERINDIKASI";
+      outcome = sslWarn ? "TERINDIKASI & SSL" : "TERINDIKASI";
+    } else if (sslWarn) {
+      outcome = "PERINGATAN SSL";
+    } else if (issues.hasTechnicalObstacles) {
+      outcome = `KENDALA TEKNIS: ${(
+        issues.crawlWarnings[0]?.title ||
+        issues.detectorFailures[0]?.detector ||
+        "Peringatan"
+      ).slice(0, 42)}`;
     }
 
     return [
@@ -314,7 +414,7 @@ export function exportScanReportPDF({
     },
     didParseCell: (data) => {
       if (data.section === "body" && data.column.index === 6) {
-        if (data.cell.raw.startsWith("TERINDIKASI")) {
+        if (data.cell.raw.startsWith("TERINDIKASI") || data.cell.raw.startsWith("PERINGATAN SSL")) {
           data.cell.styles.textColor = pdfColors.danger;
           data.cell.styles.fontStyle = "bold";
         } else if (data.cell.raw.startsWith("KENDALA")) {
@@ -335,22 +435,60 @@ export function exportScanReportPDF({
     curY = 50;
   }
 
-  // ── SEKSI 4: KENDALA DAN KESIMPULAN ──
-  if (crawlError) {
-    doc.setFillColor(...pdfColors.dangerSoft);
-    doc.setDrawColor(...pdfColors.dangerBorder);
-    doc.roundedRect(margin, curY, contentWidth, 34, 4, 4, "FD");
+  // SEKSI 4: DAFTAR URL BERMASALAH, KENDALA, DAN KESIMPULAN
+  if (problematicEntries.length > 0) {
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
+    doc.setFontSize(10.5);
     doc.setTextColor(...pdfColors.danger);
-    doc.text("Catatan Kendala Perayapan (Crawling):", margin + 10, curY + 14);
-    doc.setFont("helvetica", "normal");
     doc.text(
-      String(typeof crawlError === "string" ? crawlError : crawlError.message || JSON.stringify(crawlError)).slice(0, 110),
-      margin + 10,
-      curY + 26,
+      `Daftar URL Bermasalah & Penjelasan Penyebab Eror (${problematicEntries.length})`,
+      margin,
+      curY,
     );
-    curY += 46;
+    curY += 8;
+
+    const errorRows = problematicEntries.map((entry, idx) => [
+      String(idx + 1),
+      entry.url,
+      entry.code,
+      `${entry.title}\n${entry.message}`,
+      entry.recommendation || "-",
+    ]);
+
+    autoTable(doc, {
+      startY: curY,
+      margin: { left: margin, right: margin },
+      head: [
+        ["No", "URL Bermasalah", "Kode / HTTP", "Penyebab Spesifik", "Saran Penanganan"],
+      ],
+      body: errorRows,
+      theme: "grid",
+      headStyles: {
+        fillColor: pdfColors.danger,
+        textColor: [255, 255, 255],
+        fontSize: 8,
+        fontStyle: "bold",
+      },
+      styles: {
+        fontSize: 7.5,
+        cellPadding: 4,
+        textColor: pdfColors.textSecondary,
+        overflow: "linebreak",
+      },
+      columnStyles: {
+        0: { width: 22, halign: "center" },
+        1: { width: 135 },
+        2: { width: 62, halign: "center" },
+        3: { width: 175 },
+        4: { width: 120 },
+      },
+    });
+
+    curY = doc.lastAutoTable.finalY + 16;
+    if (curY > pageHeight - 130) {
+      doc.addPage();
+      curY = 50;
+    }
   }
 
   doc.setFont("helvetica", "bold");
@@ -382,7 +520,7 @@ export function exportScanReportPDF({
   doc.setFont("helvetica", "bold");
   doc.text("Pemerintah Kabupaten Sumbawa", sigX, curY + 24);
 
-  // ── FOOTER PADA SETIAP HALAMAN ──
+  // FOOTER PADA SETIAP HALAMAN
   const pageCount = doc.internal.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
@@ -426,6 +564,7 @@ export function exportScanDetailToCSV({
     "Kedalaman",
     "Deteksi Teks",
     "Pola Teks Terdeteksi",
+    "Lokasi Temuan",
     "Deteksi Defacement",
     "Deteksi Tautan",
     "Status Akhir",
@@ -433,24 +572,29 @@ export function exportScanDetailToCSV({
   ];
 
   const rows = pages.map((page, index) => {
-    const isCrawlFailed =
-      page.crawl?.success === false ||
-      page.crawlStatus === "failed" ||
-      page.status === "failed";
-    const httpCode = page.crawl?.status || page.httpStatus || (isCrawlFailed ? "ERR" : "200");
+    const { issues, entries } = collectProblemEntries(page);
+    const isCrawlFailed = issues.isCrawlFailed;
+    const httpCode = issues.httpStatus || (isCrawlFailed ? "ERR" : "200");
     const depth = page.depth ?? page.crawl?.depth ?? 0;
     const title = page.crawl?.title || page.title || "-";
 
-    // Text patterns
+    // Text patterns & locations
     let textStatus = "BEBAS";
     let textPatterns = "-";
+    const locationNotes = [];
     if (page.textDetection?.success === true) {
       if (page.textDetection?.data?.detected) {
         textStatus = "TERINDIKASI";
-        const pats = (page.textDetection.data.categories || [])
-          .flatMap((c) => (c.matches || []).map((m) => m.pattern))
-          .filter(Boolean);
+        const matches = (page.textDetection.data.categories || []).flatMap((c) => c.matches || []);
+        const pats = matches.map((m) => m.pattern).filter(Boolean);
         textPatterns = pats.join(" | ") || "Pola cocok";
+        for (const m of matches) {
+          if (m.location?.label) {
+            locationNotes.push(`[Teks: ${m.pattern}] ${m.location.label}`);
+          } else if (typeof m.start === "number" && typeof m.end === "number") {
+            locationNotes.push(`[Teks: ${m.pattern}] Karakter ${m.start}-${m.end}`);
+          }
+        }
       }
     } else if (page.textDetectionStatus === "skipped") {
       textStatus = "DILEWATI";
@@ -464,6 +608,13 @@ export function exportScanDetailToCSV({
       defaceStatus = page.defacementDetection?.data?.detected
         ? "PERUBAHAN TERDETEKSI"
         : "COCOK BASELINE";
+      if (page.defacementDetection?.data?.detected) {
+        for (const ind of page.defacementDetection.data.indicators || []) {
+          if (ind.location?.label) {
+            locationNotes.push(`[Defacement: ${ind.type}] ${ind.location.label}`);
+          }
+        }
+      }
     } else if (page.defacementDetectionStatus === "skipped") {
       defaceStatus = "DILEWATI (TANPA BASELINE)";
     } else if (page.defacementDetection?.success === false) {
@@ -476,26 +627,51 @@ export function exportScanDetailToCSV({
       linkStatus = page.linkDetection?.data?.detected
         ? "TAUTAN MENCURIGAKAN"
         : "BEBAS";
+      if (page.linkDetection?.data?.detected) {
+        for (const lnk of page.linkDetection.data.links || []) {
+          if (lnk.location?.label) {
+            locationNotes.push(`[Tautan: ${lnk.url}] ${lnk.location.label}`);
+          }
+        }
+      }
     } else if (page.linkDetectionStatus === "skipped") {
       linkStatus = "DILEWATI";
     } else if (page.linkDetection?.success === false) {
       linkStatus = "GAGAL";
     }
 
+    const locationDetail = locationNotes.join(" | ") || "-";
+
+    const sslWarn = issues.sslWarning;
+    const detailSummary = entries
+      .map((e) => `[${e.code}] ${e.title}: ${e.message} (Saran: ${e.recommendation})`)
+      .join(" | ");
     let finalOutcome = "BEBAS";
-    let errorDetail = "-";
+    let errorDetail = detailSummary || "-";
     if (isCrawlFailed) {
-      finalOutcome = "GAGAL CRAWL";
-      errorDetail =
-        typeof page.crawl?.error === "string"
-          ? page.crawl.error
-          : page.crawl?.error?.message || "Perayapan gagal.";
+      const failTag =
+        issues.httpStatus && issues.httpStatus >= 400
+          ? `HTTP ${issues.httpStatus}`
+          : issues.crawlError?.code;
+      finalOutcome = failTag ? `GAGAL (${failTag})` : "GAGAL CRAWL";
+      if (!detailSummary) {
+        errorDetail =
+          typeof page.crawl?.error === "string"
+            ? page.crawl.error
+            : page.crawl?.error?.message || "Perayapan gagal.";
+      }
     } else if (
       textStatus === "TERINDIKASI" ||
       defaceStatus === "PERUBAHAN TERDETEKSI" ||
       linkStatus === "TAUTAN MENCURIGAKAN"
     ) {
-      finalOutcome = "TERINDIKASI KONTEN NEGATIF";
+      finalOutcome = sslWarn
+        ? "TERINDIKASI & PERINGATAN SSL"
+        : "TERINDIKASI KONTEN NEGATIF";
+    } else if (sslWarn) {
+      finalOutcome = "PERINGATAN KEAMANAN SSL";
+    } else if (issues.hasTechnicalObstacles) {
+      finalOutcome = "TERKENDALA (PERINGATAN / DETEKTOR GAGAL)";
     }
 
     return [
@@ -508,6 +684,7 @@ export function exportScanDetailToCSV({
       String(depth),
       textStatus,
       textPatterns,
+      locationDetail,
       defaceStatus,
       linkStatus,
       finalOutcome,
@@ -562,27 +739,36 @@ export function exportHistoryListToCSV(historyList = [], sites = []) {
     const matchedSite = sites.find((s) => s.url === scan.url);
     const displayName = matchedSite?.name || scan.title || scan.url;
     const isScheduled = scan.scanSource === "SCHEDULED";
+    const meta = parseCrawlMetadata(scan);
+    const normalizedScan = meta ? { ...scan, crawlMetadata: meta } : scan;
+    const { issues, entries } = collectProblemEntries(normalizedScan);
+    const sslWarn = issues.sslWarning;
 
-    // Detect if indicated
-    let hasIndication = false;
-    if (
-      scan.textDetection?.data?.detected === true ||
-      scan.defacementDetection?.data?.detected === true ||
-      scan.linkDetection?.data?.detected === true
-    ) {
-      hasIndication = true;
-    }
+    const hasContentIndication =
+      !issues.isCrawlFailed &&
+      (scan.textDetection?.data?.detected === true ||
+        scan.defacementDetection?.data?.detected === true ||
+        scan.linkDetection?.data?.detected === true);
 
     let finalOutcome = "BEBAS INDIKASI";
-    if (scan.crawlStatus === "failed") {
-      finalOutcome = "GAGAL PERAYAPAN";
-    } else if (hasIndication) {
-      finalOutcome = "TERINDIKASI ANOMALI";
+    if (issues.isCrawlFailed) {
+      const failTag =
+        issues.httpStatus && issues.httpStatus >= 400
+          ? `HTTP ${issues.httpStatus}`
+          : issues.crawlError?.code;
+      finalOutcome = failTag ? `GAGAL PERAYAPAN (${failTag})` : "GAGAL PERAYAPAN";
+    } else if (hasContentIndication) {
+      finalOutcome = sslWarn ? "TERINDIKASI & PERINGATAN SSL" : "TERINDIKASI ANOMALI";
+    } else if (sslWarn) {
+      finalOutcome = "PERINGATAN KEAMANAN SSL";
+    } else if (issues.hasTechnicalObstacles) {
+      finalOutcome = "TERKENDALA (PERINGATAN / DETEKTOR GAGAL)";
     }
 
-    const errorMsg =
-      scan.crawlMetadata?.error?.message ||
-      (typeof scan.crawlMetadata?.error === "string" ? scan.crawlMetadata.error : "-");
+    const detailMsg = entries
+      .map((e) => `[${e.code}] ${e.title}: ${e.message} (Saran: ${e.recommendation})`)
+      .join(" | ");
+    const errorMsg = detailMsg || "-";
 
     return [
       String(index + 1),
@@ -591,8 +777,8 @@ export function exportHistoryListToCSV(historyList = [], sites = []) {
       scan.url,
       isScheduled ? "TERJADWAL" : "MANUAL",
       scan.scannedAt || "-",
-      scan.crawlStatus === "success" ? "BERHASIL" : "GAGAL",
-      String(scan.httpStatus || "-"),
+      issues.isCrawlFailed ? "GAGAL" : "BERHASIL",
+      String(issues.httpStatus || scan.httpStatus || "-"),
       scan.textDetectionStatus || "-",
       scan.defacementDetectionStatus || "-",
       scan.linkDetectionStatus || "-",

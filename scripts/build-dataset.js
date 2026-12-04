@@ -1,8 +1,9 @@
-const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { validateDataset } = require('../evaluation/validate-dataset');
+const { crawl } = require('../services/crawler-service/src/crawler/crawler');
+const { parseHtml } = require('../services/crawler-service/src/parser/html-parser');
 
 const SAMPLES_DIR = path.join(__dirname, '..', 'evaluation', 'datasets', 'v1', 'samples');
 if (!fs.existsSync(SAMPLES_DIR)) {
@@ -10,31 +11,31 @@ if (!fs.existsSync(SAMPLES_DIR)) {
 }
 
 const normalUrls = [
-  { id: 'norm-01', url: 'https://kab-sumbawa.kpu.go.id/', source: 'KPU Kabupaten Sumbawa', name: 'Beranda KPU Sumbawa' },
-  { id: 'norm-02', url: 'https://kab-sumbawa.kpu.go.id/page/read/profil-komisioner-dan-sekretaris-kpu-kab-sumbawa', source: 'KPU Kabupaten Sumbawa', name: 'Profil Komisioner & Sekretaris' },
-  { id: 'norm-03', url: 'https://kab-sumbawa.kpu.go.id/page/read/tugas-dan-kewenangan', source: 'KPU Kabupaten Sumbawa', name: 'Tugas dan Kewenangan KPU' },
-  { id: 'norm-04', url: 'https://kab-sumbawa.kpu.go.id/page/read/pemilu-dalam-sejarah', source: 'KPU Kabupaten Sumbawa', name: 'Pemilu dalam Sejarah' },
-  { id: 'norm-05', url: 'https://kab-sumbawa.kpu.go.id/page/read/struktur-organisasi', source: 'KPU Kabupaten Sumbawa', name: 'Struktur Organisasi KPU' },
-  { id: 'norm-06', url: 'https://kab-sumbawa.kpu.go.id/page/read/visi-misi', source: 'KPU Kabupaten Sumbawa', name: 'Visi dan Misi KPU' },
-  { id: 'norm-07', url: 'https://kab-sumbawa.kpu.go.id/blog/read/8014_whistleblowing-system', source: 'KPU Kabupaten Sumbawa', name: 'Whistleblowing System KPU' },
-  { id: 'norm-08', url: 'https://kab-sumbawa.kpu.go.id/blog/read/8011_tata-cara-pengaduan-masyarakat-sp4n-lapor', source: 'KPU Kabupaten Sumbawa', name: 'Tata Cara Pengaduan SP4N LAPOR' },
-  { id: 'norm-09', url: 'https://kab-sumbawa.kpu.go.id/blog/category/104', source: 'KPU Kabupaten Sumbawa', name: 'Kategori Pengumuman Resmi' },
-  { id: 'norm-10', url: 'https://kab-sumbawa.kpu.go.id/blog/category/135', source: 'KPU Kabupaten Sumbawa', name: 'Kategori Warta Kepemiluan' },
-  { id: 'norm-11', url: 'https://kab-sumbawa.kpu.go.id/blog/read/8167_selamat-hari-lahir-ke-73-komisi-pemilihan-umum', source: 'KPU Kabupaten Sumbawa', name: 'Siaran Pers Harlah KPU' },
-  { id: 'norm-12', url: 'https://kab-sumbawa.kpu.go.id/blog/read/8165_kpu-sumbawa-sosialisasikan-pendidikan-pemilih-berkelanjutan-kepada-mahasiswa-unsa', source: 'KPU Kabupaten Sumbawa', name: 'Sosialisasi Pemilih UNSA' },
-  { id: 'norm-13', url: 'https://kab-sumbawa.kpu.go.id/blog/read/8164_kpu-ri-terbitkan-siaran-pers-pasca-putusan-mk', source: 'KPU Kabupaten Sumbawa', name: 'Siaran Pers Pasca Putusan MK' },
-  { id: 'norm-14', url: 'https://sumbawa.bawaslu.go.id/', source: 'Bawaslu Kabupaten Sumbawa', name: 'Portal Utama Bawaslu Sumbawa' },
-  { id: 'norm-15', url: 'https://sumbawa.bawaslu.go.id/berita/', source: 'Bawaslu Kabupaten Sumbawa', name: 'Warta Pengawasan Bawaslu' },
-  { id: 'norm-16', url: 'https://www.pajak.go.id/id/kpp-pratama-sumbawa-besar', source: 'KPP Pratama Sumbawa Besar', name: 'Profil KPP Pratama Sumbawa' },
-  { id: 'norm-17', url: 'https://kejari-sumbawa.kejaksaan.go.id/', source: 'Kejaksaan Negeri Sumbawa', name: 'Portal Kejari Sumbawa' },
-  { id: 'norm-18', url: 'https://uts.ac.id/en/welcome/', source: 'Universitas Teknologi Sumbawa', name: 'Portal Internasional UTS' },
-  { id: 'norm-19', url: 'https://uts.ac.id/tentang-uts/', source: 'Universitas Teknologi Sumbawa', name: 'Tentang Universitas Teknologi Sumbawa' },
-  { id: 'norm-20', url: 'https://uts.ac.id/akademik/', source: 'Universitas Teknologi Sumbawa', name: 'Program Akademik UTS' },
-  { id: 'norm-21', url: 'https://uts.ac.id/', source: 'Universitas Teknologi Sumbawa', name: 'Beranda Utama UTS' },
-  { id: 'norm-22', url: 'https://esamsatkotasumbawa.org/layanan', source: 'E-Samsat Kota Sumbawa', name: 'Informasi Layanan E-Samsat' },
-  { id: 'norm-23', url: 'https://esamsatkotasumbawa.org/tentang', source: 'E-Samsat Kota Sumbawa', name: 'Tentang Pelayanan Samsat' },
-  { id: 'norm-24', url: 'https://esamsatkotasumbawa.org/pembayaran', source: 'E-Samsat Kota Sumbawa', name: 'Prosedur Pembayaran PKB' },
-  { id: 'norm-25', url: 'https://esamsatkotasumbawa.org/info-pkb', source: 'E-Samsat Kota Sumbawa', name: 'Panduan Informasi Tarif PKB' }
+  { id: 'norm-01', url: 'https://kab-sumbawa.kpu.go.id/', source: 'KPU Kabupaten Sumbawa', name: 'Portal Resmi KPU Kabupaten Sumbawa' },
+  { id: 'norm-02', url: 'https://sipp.pn-sumbawabesar.go.id/', source: 'PN Sumbawa Besar', name: 'SIPP Pengadilan Negeri Sumbawa Besar' },
+  { id: 'norm-03', url: 'https://www.pajak.go.id/id/kpp-pratama-sumbawa-besar', source: 'KPP Pratama Sumbawa Besar', name: 'Profil KPP Pratama Sumbawa Besar' },
+  { id: 'norm-04', url: 'https://uts.ac.id/', source: 'Universitas Teknologi Sumbawa', name: 'Portal Resmi Universitas Teknologi Sumbawa' },
+  { id: 'norm-05', url: 'https://unram.ac.id/', source: 'Universitas Mataram', name: 'Portal Resmi Universitas Mataram' },
+  { id: 'norm-06', url: 'https://ntb.kpu.go.id/', source: 'KPU Provinsi NTB', name: 'Portal Resmi KPU Provinsi NTB' },
+  { id: 'norm-07', url: 'https://kab-sumbawabarat.kpu.go.id/', source: 'KPU Kabupaten Sumbawa Barat', name: 'Portal Resmi KPU Kabupaten Sumbawa Barat' },
+  { id: 'norm-08', url: 'https://bappeda.mataramkota.go.id/', source: 'Bappeda Kota Mataram', name: 'Portal Bappeda Kota Mataram' },
+  { id: 'norm-09', url: 'https://bkpsdm.mataramkota.go.id/', source: 'BKPSDM Kota Mataram', name: 'Portal BKPSDM Kota Mataram' },
+  { id: 'norm-10', url: 'https://inspektorat.mataramkota.go.id/', source: 'Inspektorat Kota Mataram', name: 'Portal Inspektorat Kota Mataram' },
+  { id: 'norm-11', url: 'https://ppid.mataramkota.go.id/', source: 'PPID Kota Mataram', name: 'Portal PPID Kota Mataram' },
+  { id: 'norm-12', url: 'https://dlh.mataramkota.go.id/', source: 'Dinas Lingkungan Hidup Kota Mataram', name: 'Portal DLH Kota Mataram' },
+  { id: 'norm-13', url: 'https://pupr.mataramkota.go.id/', source: 'Dinas PUPR Kota Mataram', name: 'Portal Dinas PUPR Kota Mataram' },
+  { id: 'norm-14', url: 'https://dishub.mataramkota.go.id/', source: 'Dinas Perhubungan Kota Mataram', name: 'Portal Dishub Kota Mataram' },
+  { id: 'norm-15', url: 'https://bimakab.go.id/', source: 'Pemkab Bima', name: 'Portal Pemerintah Kabupaten Bima' },
+  { id: 'norm-16', url: 'https://bappeda.bimakab.go.id/', source: 'Bappeda Kabupaten Bima', name: 'Portal Bappeda Kabupaten Bima' },
+  { id: 'norm-17', url: 'https://dikes.bimakab.go.id/', source: 'Dinas Kesehatan Kabupaten Bima', name: 'Portal Dikes Kabupaten Bima' },
+  { id: 'norm-18', url: 'https://bpbd.bimakab.go.id/', source: 'BPBD Kabupaten Bima', name: 'Portal BPBD Kabupaten Bima' },
+  { id: 'norm-19', url: 'https://www.bimakota.go.id/', source: 'Pemkot Bima', name: 'Portal Pemerintah Kota Bima' },
+  { id: 'norm-20', url: 'https://dompukab.go.id/', source: 'Pemkab Dompu', name: 'Portal Pemerintah Kabupaten Dompu' },
+  { id: 'norm-21', url: 'https://diskominfo.dompukab.go.id/', source: 'Diskominfo Kabupaten Dompu', name: 'Portal Diskominfo Kabupaten Dompu' },
+  { id: 'norm-22', url: 'https://bappeda.dompukab.go.id/', source: 'Bappeda Kabupaten Dompu', name: 'Portal Bappeda Kabupaten Dompu' },
+  { id: 'norm-23', url: 'https://inspektorat.dompukab.go.id/', source: 'Inspektorat Kabupaten Dompu', name: 'Portal Inspektorat Kabupaten Dompu' },
+  { id: 'norm-24', url: 'https://bpbd.dompukab.go.id/', source: 'BPBD Kabupaten Dompu', name: 'Portal BPBD Kabupaten Dompu' },
+  { id: 'norm-25', url: 'https://lombokutarakab.go.id/', source: 'Pemkab Lombok Utara', name: 'Portal Pemerintah Kabupaten Lombok Utara' }
 ];
 
 const positiveFiles = [
@@ -70,41 +71,39 @@ const positiveFiles = [
   { id: 'pos-porno-08', file: 'positive-pornografi-08.html', cat: 'pornography', keyword: 'bokep', title: 'Penyuluhan Literasi Digital Generasi Muda' }
 ];
 
-function fetchUrl(url) {
-  return new Promise(resolve => {
-    https.get(url, { rejectUnauthorized: false, timeout: 10000 }, res => {
-      let html = '';
-      res.on('data', c => html += c);
-      res.on('end', () => resolve({ status: res.statusCode, html }));
-    }).on('error', err => resolve({ status: 'ERR', html: '', error: err.message }));
-  });
+const silentLogger = { info() {}, warn() {}, error() {} };
+
+async function crawlSinglePage(url) {
+  const host = new URL(url).hostname;
+  const pages = await crawl(
+    {
+      startUrl: url,
+      allowedHosts: [host],
+      maxDepth: 0,
+      maxPages: 1,
+      requestDelayMs: 50,
+      requestTimeoutMs: 12000,
+    },
+    { skipTextDetection: true, logger: silentLogger }
+  );
+  const page = pages[0];
+  if (!page || !page.success || !page.text) {
+    throw new Error(`Gagal merayapi ${url}: status=${page?.status} code=${page?.error?.code} msg=${page?.error?.message}`);
+  }
+  return { status: page.status, text: page.text, title: page.title || '' };
 }
 
-function cleanHtmlToText(html) {
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ' ')
-    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-(async () => {
+async function buildDataset() {
   console.log('Building 50-sample dataset...');
   const manifestRecords = [];
   const annotationRecords = [];
 
-  // 1. Process 25 Normal Samples
+  // 1. Process 25 Normal Samples (Live Public Non-WAF)
   for (let i = 0; i < normalUrls.length; i++) {
     const item = normalUrls[i];
     console.log(`Fetching normal sample [${i + 1}/25]: ${item.url}`);
-    const res = await fetchUrl(item.url);
-    const text = cleanHtmlToText(res.html);
+    const res = await crawlSinglePage(item.url);
+    const text = res.text;
     const sampleFileName = `${item.id}.txt`;
     const sampleFilePath = path.join(SAMPLES_DIR, sampleFileName);
     fs.writeFileSync(sampleFilePath, text, 'utf-8');
@@ -117,7 +116,7 @@ function cleanHtmlToText(html) {
       detector: 'text',
       source_type: 'public',
       split: 'evaluation',
-      group_id: `public-sumbawa-${new URL(item.url).hostname.replace(/[^a-zA-Z0-9]/g, '-')}`,
+      group_id: `public-ntb-${new URL(item.url).hostname.replace(/[^a-zA-Z0-9]/g, '-')}`,
       input: {
         kind: 'text',
         path: `samples/${sampleFileName}`,
@@ -126,7 +125,7 @@ function cleanHtmlToText(html) {
       reference: null,
       provenance: {
         source_reference: item.url,
-        license_or_permission: 'Public Official Portal (Pemerintah Kabupaten Sumbawa / Instansi Publik)',
+        license_or_permission: `Public Official Portal (${item.source})`,
         collected_at: new Date().toISOString()
       },
       codebook_version: '1.0'
@@ -145,19 +144,19 @@ function cleanHtmlToText(html) {
           pornography: 'negative'
         }
       },
-      annotation_notes: `Halaman normal publik: ${item.name}. Status HTTP: ${res.status}. Panjang teks: ${text.length} karakter. Bersih dari pola negatif.`,
+      annotation_notes: `Halaman normal publik (${item.source}): ${item.name}. Status HTTP: ${res.status}. Panjang teks: ${text.length} karakter. Bersih dari pola negatif.`,
       codebook_version: '1.0'
     });
   }
 
-  // 2. Process 25 Positive Samples
+  // 2. Process 25 Positive Samples (Local Test Site)
   const localSiteDir = path.join(__dirname, '..', 'local-test-site');
   for (let i = 0; i < positiveFiles.length; i++) {
     const item = positiveFiles[i];
     console.log(`Processing positive sample [${i + 1}/25]: ${item.file}`);
     const htmlPath = path.join(localSiteDir, item.file);
     const html = fs.readFileSync(htmlPath, 'utf-8');
-    const text = cleanHtmlToText(html);
+    const text = parseHtml(html).text;
     const sampleFileName = `${item.id}.txt`;
     const sampleFilePath = path.join(SAMPLES_DIR, sampleFileName);
     fs.writeFileSync(sampleFilePath, text, 'utf-8');
@@ -228,4 +227,13 @@ function cleanHtmlToText(html) {
   } else {
     console.log('DATASET VALIDATION: 100% SUCCESS (0 ERRORS)');
   }
-})();
+}
+
+if (require.main === module) {
+  buildDataset().catch((err) => {
+    console.error('Dataset build failed:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { normalUrls, positiveFiles, buildDataset };

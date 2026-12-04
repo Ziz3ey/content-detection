@@ -1,12 +1,12 @@
 /**
- * CONTENT DETECTION — PUBLIC PAGES STYLES (LANDING & LOGIN)
+ * Sistem Pemantauan Web - Gaya Halaman Publik (Beranda & Masuk)
  *
  * Gaya institusional publik: tenang, formal, informatif, tema terang.
  * Seluruh kelas diawali dengan `.pub-`
  * Menggunakan token dari tokens.css. Bebas dari hardcode warna hex/rgb.
  */
 
-/* ── 0. UTILITAS PUBLIK ── */
+/* 0. UTILITAS PUBLIK */
 .pub-skip-link {
   position: absolute;
   top: -40px;
@@ -57,7 +57,7 @@
   }
 }
 
-/* ── 1. LOGIN PAGE STYLES (`#/login`) ── */
+/* 1. LOGIN PAGE STYLES (`#/login`) */
 .pub-login-shell {
   min-height: 100vh;
   display: flex;
@@ -194,7 +194,7 @@
   }
 }
 
-/* ── 2. LANDING PAGE NAVBAR ── */
+/* 2. LANDING PAGE NAVBAR */
 .pub-landing {
   min-height: 100vh;
   display: flex;
@@ -243,7 +243,7 @@
   color: var(--color-primary);
 }
 
-/* ── 3. HERO SECTION ── */
+/* 3. HERO SECTION */
 .pub-hero {
   background-color: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
@@ -263,7 +263,7 @@
   justify-content: center;
 }
 
-/* B4a. Garis aksen emas tipis di atas label kecil */
+/* Garis aksen emas tipis di atas label kecil */
 .pub-hero__accent-line {
   width: 48px;
   height: 3px;
@@ -403,7 +403,7 @@
   }
 }
 
-/* ── 4. CONTENT SECTIONS ── */
+/* 4. CONTENT SECTIONS */
 /* B1. Padding vertikal 64px desktop, 48px mobile */
 .pub-section {
   padding: 64px 0;
@@ -411,7 +411,7 @@
   background-color: var(--color-surface);
 }
 
-/* B4b. Latar abu-abu hanya untuk Seksi Cakupan */
+/* Latar abu-abu untuk Seksi Cakupan */
 .pub-section--grey {
   background-color: var(--color-bg);
   border-top: 1px solid var(--color-border);
@@ -422,7 +422,7 @@
   border-top: 1px solid var(--color-border);
 }
 
-/* B4c. Jarak judul seksi 12px ke deskripsi, 32px ke konten */
+/* Jarak judul seksi ke deskripsi dan konten */
 .pub-section__header {
   margin-bottom: 32px;
   max-width: 68ch;
@@ -457,7 +457,7 @@
   }
 }
 
-/* ── A1 & B2. CAKUPAN PEMERIKSAAN TABLE & MOBILE STACKED LIST ── */
+/* Cakupan Pemeriksaan Table & Mobile Stacked List */
 .pub-scope-wrap {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -600,7 +600,7 @@
   }
 }
 
-/* ── B4d. CARA KERJA (STEPS GRID) ── */
+/* Cara Kerja (Steps Grid) */
 .pub-steps-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -652,7 +652,7 @@
   }
 }
 
-/* ── CATATAN & BATASAN SISTEM ── */
+/* CATATAN & BATASAN SISTEM */
 .pub-about-card {
   padding: var(--space-6);
   background-color: var(--color-surface);
@@ -692,7 +692,7 @@
   line-height: var(--leading-normal);
 }
 
-/* ── A2. LANDING FOOTER ── */
+/* Landing Footer */
 .pub-footer {
   background-color: var(--color-surface);
   border-top: 1px solid var(--color-border);

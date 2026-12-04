@@ -126,20 +126,29 @@ export function NotificationMenu({
                   status === "indicated"
                     ? "Indikasi"
                     : status === "failed"
-                      ? "Gagal"
+                      ? "Gagal / Eror"
                       : "Bebas";
 
                 const summaryText =
-                  notification.categories && notification.categories.length > 0
-                    ? notification.categories
-                        .map(
-                          (c) =>
-                            `${c.label || c.category}: ${c.count || 1} temuan`,
-                        )
-                        .join(" · ")
-                    : notification.total > 0
-                      ? `${notification.total} temuan indikasi terdeteksi`
-                      : "Pemindaian selesai tanpa indikasi temuan";
+                  status === "failed" && notification.errorSummary
+                    ? notification.errorSummary
+                    : notification.categories && notification.categories.length > 0
+                      ? notification.categories
+                          .map(
+                            (c) =>
+                              `${c.label || c.category}: ${c.count || 1} temuan`,
+                          )
+                          .join(" · ")
+                      : notification.total > 0
+                        ? `${notification.total} temuan indikasi terdeteksi`
+                        : "Pemindaian selesai tanpa indikasi temuan";
+
+                const problematicUrls = Array.isArray(notification.problematicUrls)
+                  ? notification.problematicUrls
+                  : [];
+                const findingLocations = Array.isArray(notification.findingLocations)
+                  ? notification.findingLocations
+                  : [];
 
                 const emailStatus =
                   notification.emailSent === false
@@ -159,49 +168,107 @@ export function NotificationMenu({
                   <li
                     key={notification.id}
                     className={`shell-notif-item ${isUnread ? "shell-notif-item--unread" : ""}`}
-                    tabIndex={0}
-                    role="button"
-                    aria-label={`Notifikasi ${hostName}, ${notification.total || 1} temuan`}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        handleActivate();
-                      }
-                    }}
-                    onClick={handleActivate}
                   >
-                    {/* Kolom Kiri: Penanda Belum Dibaca (Titik 8px) */}
-                    <div className="shell-notif-item__marker" aria-hidden="true">
-                      {isUnread && <span className="shell-notif-item__dot" />}
-                    </div>
+                    <button
+                      type="button"
+                      className="shell-notif-item__trigger"
+                      onClick={handleActivate}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleActivate();
+                        }
+                      }}
+                    >
+                      {/* Kolom Kiri: Penanda Belum Dibaca (Titik 8px) */}
+                      <span className="shell-notif-item__marker" aria-hidden="true">
+                        {isUnread && <span className="shell-notif-item__dot" />}
+                      </span>
 
-                    {/* Kolom Isi (Minimal 240px) */}
-                    <div className="shell-notif-item__content">
-                      {/* Baris 1: StatusBadge kecil + Nama host situs */}
-                      <div className="shell-notif-item__row1">
-                        <StatusBadge status={status} size="sm">
-                          {statusLabel}
-                        </StatusBadge>
-                        <span
-                          className="shell-notif-item__host"
-                          title={notification.url}
-                        >
-                          {hostName}
+                      {/* Kolom Isi (Minimal 240px) */}
+                      <span className="shell-notif-item__content">
+                        <span className="sr-only">Notifikasi {hostName} </span>
+                        {/* Baris 1: StatusBadge kecil + Nama host situs */}
+                        <span className="shell-notif-item__row1">
+                          <StatusBadge status={status} size="sm">
+                            {statusLabel}
+                          </StatusBadge>
+                          <span
+                            className="shell-notif-item__host"
+                            title={notification.url}
+                          >
+                            {hostName}
+                          </span>
                         </span>
-                      </div>
 
-                      {/* Baris 2: Ringkasan temuan (maks 2 baris) */}
-                      <div className="shell-notif-item__summary">
-                        {summaryText}
-                      </div>
+                        {/* Baris 2: Judul eror (jika gagal) & Ringkasan temuan */}
+                        {status === "failed" && notification.errorTitle && (
+                          <span className="shell-notif-item__err-title">
+                            {notification.errorTitle}
+                          </span>
+                        )}
+                        <span className="shell-notif-item__summary">
+                          {summaryText}
+                        </span>
+                        {status === "indicated" && findingLocations.length > 0 && (
+                          <span className="shell-notif-item__urls shell-notif-item__findings">
+                            {findingLocations.slice(0, 3).map((loc, idx) => (
+                              <span key={`${loc.keywordOrUrl}-${idx}`} className="shell-notif-item__finding-row">
+                                <span className="shell-notif-item__finding-head">
+                                  <span className="shell-notif-item__finding-tag">
+                                    {loc.categoryLabel}
+                                  </span>
+                                  <span className="shell-notif-item__finding-target" title={loc.keywordOrUrl}>
+                                    {loc.keywordOrUrl}
+                                  </span>
+                                </span>
+                                <span className="shell-notif-item__finding-loc">
+                                  Lokasi: {loc.path} · {loc.locationText}
+                                </span>
+                                {loc.snippet && (
+                                  <span className="shell-notif-item__finding-snippet" title={loc.snippet}>
+                                    {loc.snippet}
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                            {findingLocations.length > 3 && (
+                              <span className="shell-notif-item__url-more">
+                                +{findingLocations.length - 3} lokasi temuan lainnya
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {problematicUrls.length > 0 && (
+                          <span className="shell-notif-item__urls">
+                            {problematicUrls.slice(0, 3).map((item, idx) => (
+                              <span key={`${item.url}-${idx}`} className="shell-notif-item__url-row">
+                                <span className="shell-notif-item__url-code">
+                                  {item.httpStatus && item.httpStatus >= 400
+                                    ? `HTTP ${item.httpStatus}`
+                                    : item.code || (item.httpStatus ? `HTTP ${item.httpStatus}` : "EROR")}
+                                </span>
+                                <span className="shell-notif-item__url-text" title={item.url}>
+                                  {item.url}
+                                </span>
+                              </span>
+                            ))}
+                            {problematicUrls.length > 3 && (
+                              <span className="shell-notif-item__url-more">
+                                +{problematicUrls.length - 3} URL bermasalah lainnya
+                              </span>
+                            )}
+                          </span>
+                        )}
 
-                      {/* Baris 3: Meta satu baris */}
-                      <div className="shell-notif-item__meta">
-                        <span>{formatTime(notification.scannedAt)}</span>
-                        <span aria-hidden="true">&bull;</span>
-                        <span>{emailStatus}</span>
-                      </div>
-                    </div>
+                        {/* Baris 3: Meta satu baris */}
+                        <span className="shell-notif-item__meta">
+                          <span>{formatTime(notification.scannedAt)}</span>
+                          <span aria-hidden="true">&bull;</span>
+                          <span>{emailStatus}</span>
+                        </span>
+                      </span>
+                    </button>
 
                     {/* Aksi Kanan Atas: IconButton Tandai Dibaca (khusus item belum dibaca) */}
                     {isUnread && (

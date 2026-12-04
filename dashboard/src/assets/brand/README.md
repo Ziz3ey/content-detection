@@ -1,4 +1,4 @@
-# Brand Assets — Content Detection System
+# Aset Identitas Visual - Sistem Pemantauan Web
 
 Direktori ini digunakan untuk menyimpan aset identitas visual resmi Pemerintah Kabupaten Sumbawa dan Dinas Komunikasi, Informatika, Statistik dan Persandian Kabupaten Sumbawa.
 

@@ -50,6 +50,7 @@ export function CardHeader({
   title,
   description,
   action,
+  icon: Icon,
   className = "",
   children,
   ...rest
@@ -57,7 +58,16 @@ export function CardHeader({
   return (
     <div className={`ui-card-header ${className}`} {...rest}>
       <div className="ui-card-header__content">
-        {title && <h3 className="ui-card-header__title">{title}</h3>}
+        {title && (
+          <h2 className="ui-card-header__title">
+            {Icon && (
+              <span className="ui-card-header__icon" aria-hidden="true">
+                {React.isValidElement(Icon) ? Icon : <Icon size={18} />}
+              </span>
+            )}
+            <span>{title}</span>
+          </h2>
+        )}
         {description && (
           <p className="ui-card-header__description">{description}</p>
         )}
@@ -95,8 +105,15 @@ export function StatCard({
 }) {
   return (
     <div className={`ui-stat-card ui-stat-card--${tone} ${className}`} {...rest}>
-      <div className="ui-stat-card__main">
+      <div className="ui-stat-card__top">
+        {Icon && (
+          <div className="ui-stat-card__icon" aria-hidden="true">
+            {React.isValidElement(Icon) ? Icon : <Icon size={20} />}
+          </div>
+        )}
         <span className="ui-stat-card__label">{label}</span>
+      </div>
+      <div className="ui-stat-card__main">
         <div className="ui-stat-card__value-wrap">
           <span className="ui-stat-card__value">{value}</span>
         </div>
@@ -104,11 +121,6 @@ export function StatCard({
           <span className="ui-stat-card__desc">{description}</span>
         )}
       </div>
-      {Icon && (
-        <div className="ui-stat-card__icon" aria-hidden="true">
-          {React.isValidElement(Icon) ? Icon : <Icon size={20} />}
-        </div>
-      )}
     </div>
   );
 }

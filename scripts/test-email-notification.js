@@ -66,8 +66,34 @@ const sampleDetectionRecords = [
           {
             category: "gambling",
             matches: [
-              { pattern: "slot gacor", start: 120, end: 130 },
-              { pattern: "judi online resmi", start: 145, end: 162 },
+              {
+                pattern: "slot gacor",
+                start: 120,
+                end: 130,
+                snippet: "...pengumuman resmi layanan publik dan promosi slot gacor terpercaya hari ini...",
+                location: {
+                  url: "https://sumbawakab.go.id/layanan/pengumuman",
+                  path: "/layanan/pengumuman",
+                  section: "Paragraf (<p>)",
+                  selector: "main > article > p",
+                  line: 42,
+                  charRange: "120-130",
+                },
+              },
+              {
+                pattern: "judi online resmi",
+                start: 145,
+                end: 162,
+                snippet: "...daftar situs judi online resmi yang disisipkan pada footer halaman...",
+                location: {
+                  url: "https://sumbawakab.go.id/layanan/pengumuman",
+                  path: "/layanan/pengumuman",
+                  section: "Footer (<div>)",
+                  selector: "footer > div.promo",
+                  line: 88,
+                  charRange: "145-162",
+                },
+              },
             ],
           },
         ],
@@ -83,6 +109,14 @@ const sampleDetectionRecords = [
         links: [
           {
             url: "http://185.220.101.5/login-portal",
+            anchorText: "Klaim Bantuan",
+            location: {
+              url: "https://sumbawakab.go.id/layanan/pengumuman",
+              path: "/layanan/pengumuman",
+              section: "Tautan (<a>)",
+              selector: "footer > ul > li > a",
+              line: 92,
+            },
             detected: true,
             indicators: [
               {

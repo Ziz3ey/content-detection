@@ -625,3 +625,80 @@ test("database failure returns HTTP 500 and never claims a completed scan", asyn
     await closeServer(failingAggregator);
   }
 });
+
+test("scan-service chunks long page text (>10,000 chars) and handles empty text without 400 error", async () => {
+  const { createScanService } = require("../src/services/scan-service");
+  const analyzeCalls = [];
+
+  const stubCrawler = {
+    async crawl() {
+      const longPrefix = "berita pemerintah daerah ".repeat(415); // ~10375 chars > 10000
+      return {
+        data: {
+          pages: [
+            {
+              url: "https://example.org/long",
+              success: true,
+              status: 200,
+              contentType: "text/html",
+              title: "Halaman Panjang",
+              depth: 0,
+              text: `${longPrefix} situs slot gacor resmi`,
+              html: "<html><body>long</body></html>",
+              links: [],
+            },
+            {
+              url: "https://example.org/empty",
+              success: true,
+              status: 200,
+              contentType: "text/html",
+              title: "Halaman Gambar",
+              depth: 1,
+              text: "   ",
+              html: "<html><body><img src='banner.png'/></body></html>",
+              links: [],
+            },
+          ],
+        },
+      };
+    },
+  };
+
+  const scan = createScanService({
+    crawlerClient: stubCrawler,
+    scans: dataAccess.scans,
+    logger: { info() {}, error() {} },
+    analyze: async (payload) => {
+      analyzeCalls.push(payload);
+      const hasSlot = payload.text.includes("slot gacor");
+      return {
+        url: payload.url,
+        textDetection: {
+          success: true,
+          data: {
+            detected: hasSlot,
+            categories: hasSlot
+              ? [{ category: "gambling", matches: [{ pattern: "slot gacor", start: 5, end: 15 }] }]
+              : [],
+          },
+        },
+        defacementDetection: { success: true, data: { detected: false } },
+        linkDetection: { success: true, data: { detected: false, links: [] } },
+      };
+    },
+  });
+
+  const result = await scan({
+    crawler: { startUrl: "https://example.org/long" },
+    baselinesByUrl: {},
+  });
+
+  assert.equal(result.pages.length, 2);
+  assert.equal(result.pages[0].textDetection.data.detected, true);
+  assert.equal(result.pages[0].textDetection.data.categories[0].category, "gambling");
+  assert.equal(result.pages[1].textDetection.success, true);
+  assert.equal(result.pages[1].textDetection.data.detected, false);
+  // Long page split into 2 chunks + empty page = 3 analyze calls, all <= 10000 chars and non-empty
+  assert.equal(analyzeCalls.length, 3);
+  assert.ok(analyzeCalls.every((c) => c.text.trim().length > 0 && c.text.length <= 10000));
+});

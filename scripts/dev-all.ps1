@@ -202,7 +202,7 @@ function Start-ManagedService {
   }
 }
 
-function Stop-Service {
+function Stop-ManagedService {
   param([Hashtable]$Svc)
 
   if (-not $Svc -or -not $Svc['Port'] -or -not $Svc['Name']) {
@@ -281,7 +281,7 @@ function Show-Status {
 if ($Action -eq 'Stop') {
   Write-Host "=== Menghentikan Seluruh Service Content Detection ===" -ForegroundColor Yellow
   foreach ($Svc in $Services) {
-    Stop-Service -Svc $Svc
+    Stop-ManagedService -Svc $Svc
   }
   exit
 }
@@ -294,7 +294,7 @@ if ($Action -eq 'Status') {
 if ($Action -eq 'Restart') {
   Write-Host "=== Menghentikan Seluruh Service untuk Restart ===" -ForegroundColor Yellow
   foreach ($Svc in $Services) {
-    Stop-Service -Svc $Svc
+    Stop-ManagedService -Svc $Svc
   }
   Start-Sleep -Seconds 2
   Write-Host "=== Memulai Ulang Seluruh Service ===" -ForegroundColor Cyan
@@ -332,6 +332,11 @@ if ($dashboardObj) {
 
   if ((Test-PortOpen -Port 3004) -and (Test-Healthy -Url 'http://localhost:3004/health')) {
     $ok = Start-ManagedService -Svc $dashboardObj -SkipHealthCheck
+    $dashWait = 0
+    while (-not (Test-PortOpen -Port 5173) -and ($dashWait -lt 10)) {
+      Start-Sleep -Seconds 1
+      $dashWait++
+    }
     $results += @{ Name = 'dashboard'; Healthy = $ok }
   } else {
     Write-Host "  -> Aggregator belum sehat. Dashboard tidak akan dimulai." -ForegroundColor Red

@@ -1,0 +1,10 @@
+{
+  "startUrl": "http://127.0.0.1:8080/index.html",
+  "allowedHosts": ["127.0.0.1"],
+  "maxDepth": 2,
+  "maxPages": 20,
+  "requestDelayMs": 1000,
+  "requestDelayMaxMs": 2000,
+  "requestTimeoutMs": 10000,
+  "sessionWarmup": true
+}

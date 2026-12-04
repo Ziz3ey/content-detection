@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Menu,
+  ChevronDown,
 } from "lucide-react";
 import NotificationMenu from "./NotificationMenu.jsx";
 
@@ -99,6 +100,7 @@ export function Topbar({
             {getInitials(user)}
           </div>
           <span className="shell-topbar__user-name">{user || "admin"}</span>
+          <ChevronDown size={14} className="shell-topbar__user-chevron" aria-hidden="true" />
         </div>
       </div>
     </header>

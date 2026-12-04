@@ -1,8 +1,10 @@
 const { computeNextRunAt } = require("content-detection-data-access");
+const { classifyCrawlIssue } = require("../utils/error-classifier");
 
 function createSchedulerService({
   dataAccess,
   scan,
+  notificationService = null,
   logger = console,
   pollIntervalMs = 15000,
   enabled = true,
@@ -43,6 +45,7 @@ function createSchedulerService({
         schedule.dayOfMonth,
         schedule.timezone,
         new Date(),
+        schedule.cron,
       );
       dataAccess.schedules.releaseLock(schedule.id, {
         lastRunStatus: "partial",
@@ -70,6 +73,7 @@ function createSchedulerService({
         },
         baselinesByUrl,
         scanSource: "SCHEDULED",
+        ...(schedule.recipientEmail ? { officerEmail: schedule.recipientEmail } : {}),
       };
 
       try {
@@ -97,16 +101,50 @@ function createSchedulerService({
       } catch (error) {
         failedCount += 1;
         logger.error?.(`[Scheduler] Scan failed for site "${site.name}" (${site.url}):`, error.message);
+        const classified = classifyCrawlIssue({ error, url: site.url });
+        let savedRecord = null;
+        if (dataAccess?.scans && typeof dataAccess.scans.create === "function") {
+          try {
+            savedRecord = dataAccess.scans.create({
+              url: site.url,
+              scannedAt: new Date().toISOString(),
+              crawlStatus: "failed",
+              httpStatus: classified.httpStatus || null,
+              contentType: null,
+              title: site.name || null,
+              crawlMetadata: { depth: 0, links: [], error: classified },
+              scanSource: "SCHEDULED",
+              officerEmail: schedule.recipientEmail || null,
+              textDetection: null,
+              defacementDetection: null,
+              defacementDetectionStatus: "skipped",
+              linkDetection: null,
+            });
+          } catch (saveErr) {
+            logger.error?.("[Scheduler] Gagal menyimpan catatan scan gagal:", saveErr.message);
+          }
+        }
+        if (notificationService && typeof notificationService.notifyScanResults === "function" && savedRecord) {
+          try {
+            await notificationService.notifyScanResults({
+              startUrl: site.url,
+              records: [savedRecord],
+              officerEmail: schedule.recipientEmail || null,
+              notifyOnClean: false,
+              startedAt,
+              completedAt: new Date().toISOString(),
+            });
+          } catch (notifyErr) {
+            logger.error?.("[Scheduler] Gagal mengirim notifikasi error terjadwal:", notifyErr.message);
+          }
+        }
         results.push({
           siteId: site.id,
           siteName: site.name,
           url: site.url,
           status: "failed",
           scanOutcome: "failed",
-          error: {
-            code: error?.code || "SCAN_FAILED",
-            message: error?.message || "Pemeriksaan otomatis situs gagal.",
-          },
+          error: classified,
         });
       }
     }
@@ -128,6 +166,7 @@ function createSchedulerService({
       schedule.dayOfMonth,
       schedule.timezone,
       new Date(),
+      schedule.cron,
     );
 
     dataAccess.schedules.releaseLock(schedule.id, {

@@ -22,7 +22,7 @@ Kategori tersebut digunakan untuk mengelompokkan pattern. Pattern `alpha`, `beta
 
 - Pattern berkategori dimasukkan ke Trie.
 - Failure link dibangun menggunakan breadth-first traversal agar automaton dapat melanjutkan pencarian setelah mismatch.
-- Text dinormalisasi menggunakan utility Tahap 1, lalu diproses karakter demi karakter.
+- Teks dinormalisasi terlebih dahulu (lowercase, trim, penyatuan spasi), lalu diproses karakter demi karakter.
 - Saat transisi tidak tersedia, engine mengikuti failure link sampai transisi ditemukan atau kembali ke root.
 - Output pada node, termasuk output dari failure link, menghasilkan seluruh pattern yang cocok, termasuk overlapping matches.
 - Setiap match memuat `pattern`, `category`, serta indeks `start` dan `end` yang inklusif pada text ternormalisasi.
@@ -96,7 +96,7 @@ Request harus menggunakan `Content-Type: application/json` dan mengirim object d
 }
 ```
 
-Text harus berupa string non-kosong dan paling panjang `10000` karakter. Text dinormalisasi oleh matcher Aho-Corasick Tahap 2. Response sukses mengelompokkan match aktual berdasarkan kategori; kategori tanpa match tidak disertakan. Pattern `alpha`, `beta`, dan `gamma` adalah fixture pengembangan, bukan keyword final penelitian.
+Teks harus berupa string non-kosong dan paling panjang `10000` karakter. Teks dinormalisasi lalu dicocokkan menggunakan matcher Aho-Corasick. Response sukses mengelompokkan match aktual berdasarkan kategori; kategori tanpa match tidak disertakan.
 
 Contoh response ketika fixture `alpha` ditemukan:
 

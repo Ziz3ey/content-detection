@@ -41,7 +41,7 @@ Every manifest record has a `split` (`development` or `evaluation`) and a `group
 
 ## Limitations and 13B
 
-The current Text Detection registry uses placeholder patterns, Link Detection reports configured characteristics rather than security verdicts, and Defacement Detection reports content/title changes or configured phrases rather than confirmed defacement. These limits must appear in research conclusions. A future 13B evaluator may join manifest and adjudicated annotations by `sample_id`, run predictions through the existing service contracts, and calculate metrics only for explicitly defined targets. This foundation computes no accuracy, confusion matrix, precision, recall, or F1.
+Script `validate-dataset.js` memvalidasi struktur manifest dan anotasi korpus uji, sedangkan `run-evaluation.js` mengeksekusi evaluasi terhadap service deteksi untuk menghasilkan laporan confusion matrix, accuracy, precision, recall, F1-score, dan false positive rate. Catatan batas metode pencocokan berbasis leksikon dan aturan wajib disertakan dalam laporan evaluasi.
 
 ## Validation
 

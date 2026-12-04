@@ -85,4 +85,4 @@ Test menggunakan URL sintetis dan server API loopback; test tidak mengunjungi UR
 
 ## Batasan dan posisi arsitektur
 
-Service ini bukan vulnerability scanner dan bukan pemeriksa reputasi/domain. Tidak ada crawling, browsing otomatis, DNS/port scanning, ML, atau integrasi crawler pada tahap ini. Hasil hanya indikasi berdasarkan rule tersedia, dapat memiliki false positive, dan belum dievaluasi menggunakan accuracy, precision, recall, atau F1-score.
+Service ini berfokus pada analisis karakteristik struktural tautan (IP host, subdomain berlebih, parameter pengalihan, panjang URL, serta pola kredensial/suspicious path) untuk memberikan indikasi awal berbasis aturan deterministik yang ditinjau oleh petugas.

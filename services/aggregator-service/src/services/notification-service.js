@@ -50,6 +50,7 @@ function createNotificationService({
     notifyOnClean = false,
     startedAt = null,
     completedAt = null,
+    crawlSummary = null,
   }) {
     if (!Array.isArray(records) || records.length === 0) {
       return { notified: false, reason: "NO_RECORDS" };
@@ -57,10 +58,12 @@ function createNotificationService({
 
     const summary = summarizeScanFindings(records);
     const hasIndication = Boolean(summary.hasIndication);
+    const hasIssues = Boolean(summary.hasIssues);
 
-    // Jika tidak ditemukan indikasi dan tidak diwajibkan kirim email bersih
-    // (misalnya pemindaian terjadwal tanpa indikasi atau uji coba legacy tanpa officerEmail)
-    const shouldNotify = hasIndication || notifyOnClean || Boolean(officerEmail);
+    // Kirim notifikasi jika ditemukan indikasi, kendala/eror crawling, peringatan teknis,
+    // atau jika petugas meminta konfirmasi hasil bersih.
+    const shouldNotify =
+      hasIndication || hasIssues || notifyOnClean || Boolean(officerEmail);
     if (!shouldNotify) {
       return { notified: false, reason: "NO_INDICATIONS" };
     }
@@ -88,7 +91,22 @@ function createNotificationService({
     }
 
     // Tentukan record halaman yang akan dicatat status notifikasinya pada tabel notifications
-    const targetPages = hasIndication ? summary.indicatedPages : [records[0]];
+    const combinedProblemPages = [];
+    const seenPageKeys = new Set();
+    for (const candidate of [
+      ...(summary.indicatedPages || []),
+      ...(summary.errorPages || []),
+      ...(summary.warningPages || []),
+      ...(summary.detectorFailurePages || []),
+    ]) {
+      const key = candidate?.id || candidate?.url;
+      if (key && !seenPageKeys.has(key)) {
+        seenPageKeys.add(key);
+        combinedProblemPages.push(candidate);
+      }
+    }
+    const targetPages =
+      combinedProblemPages.length > 0 ? combinedProblemPages : [records[0]];
 
     // Idempotensi: periksa apakah notifikasi email sudah pernah berhasil dikirim
     const pendingPages = [];
@@ -131,6 +149,7 @@ function createNotificationService({
       officerEmail: targetRecipient,
       summary,
       totalPages: records.length,
+      crawlSummary,
     });
 
     // 1. Cek apakah SMTP dikonfigurasi

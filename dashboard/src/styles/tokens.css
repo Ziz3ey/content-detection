@@ -1,86 +1,85 @@
 /**
- * CONTENT DETECTION — INSTITUTIONAL DESIGN TOKENS
+ * Sistem Pemantauan Web - Design Tokens CSS
  *
  * Gaya: Institusional, tenang, informatif, berorientasi data.
  * Tema terang di seluruh aplikasi.
- * Sesuai panduan Prompt 2 & 3 (Fondasi Design Tokens & Komponen Dasar).
+ * Definisi design tokens global dan skala desain antarmuka.
  *
  * PENTING: Nilai warna dalam file ini harus selalu disinkronkan
  * dengan `dashboard/src/styles/tokens.js`.
  */
 
 :root {
-  /* ── 1. WARNA NETRAL ── */
-  --color-bg: #F1F3F6;
+  /* 1. WARNA NETRAL (Modern Slate) */
+  --color-bg: #F8FAFC;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #F7F8FA;
-  --color-border: #D5DAE1;
-  --color-border-subtle: #E6E9EE;
-  --color-text: #111C2E;
-  --color-text-secondary: #3F4B5E;
-  --color-text-tertiary: #5B6677;
-  --color-text-disabled: #8A94A3;
+  --color-surface-muted: #F1F5F9;
+  --color-border: #E2E8F0;
+  --color-border-subtle: #F1F5F9;
+  --color-text: #0F172A;
+  --color-text-secondary: #334155;
+  --color-text-tertiary: #64748B;
+  --color-text-disabled: #94A3B8;
 
-  /* ── 2. WARNA MEREK (PRIMARY) ── */
-  --color-primary: #0F3D7A;
-  --color-primary-hover: #0B3063;
-  --color-primary-active: #082549;
-  --color-primary-soft: #E8EFF8;
-  --color-primary-border: #BFD0E8;
+  /* 2. Warna Merek */
+  --color-primary: #047857;
+  --color-primary-hover: #065F46;
+  --color-primary-active: #064E3B;
+  --color-primary-soft: #ECFDF5;
+  --color-primary-border: #A7F3D0;
   --color-on-primary: #FFFFFF;
-  --color-sidebar: #0B1F3A;
-  --color-sidebar-hover: #12294B;
-  --color-sidebar-active: #1A3A66;
-  --color-sidebar-text: #C9D3E3;
-  --color-focus-ring: #2F6FD0;
+  --color-sidebar: #0B1320;
+  --color-sidebar-hover: #152238;
+  --color-sidebar-active: #10B981;
+  --color-sidebar-text: #94A3B8;
+  --color-focus-ring: #10B981;
 
-  /* ── 3. AKSEN DAERAH (HEMAT) ── */
-  /* Di-tweak sedikit dari #A66A00 ke #945E00 agar lulus rasio kontras WCAG AA normal text >= 4.5:1 */
-  --color-accent: #945E00;
+  /* 3. AKSEN DAERAH (Warm Gold / Amber) */
+  --color-accent: #B45309;
   --color-accent-on-dark: #F59E0B;
-  --color-accent-soft: #FBF1DC;
+  --color-accent-soft: #FFFBEB;
 
-  /* ── 4. STATUS FUNGSIONAL ── */
-  --color-danger: #B3261E;
-  --color-danger-hover: #991B1B;
-  --color-danger-active: #7F1D1D;
-  --color-danger-soft: #FCEBEA;
-  --color-danger-border: #F0B8B4;
+  /* 4. STATUS FUNGSIONAL */
+  --color-danger: #DC2626;
+  --color-danger-hover: #B91C1C;
+  --color-danger-active: #991B1B;
+  --color-danger-soft: #FEF2F2;
+  --color-danger-border: #FECACA;
 
-  --color-warning: #8A5A00;
-  --color-warning-soft: #FFF4D6;
-  --color-warning-border: #EBD08A;
+  --color-warning: #B45309;
+  --color-warning-soft: #FFFBEB;
+  --color-warning-border: #FDE68A;
 
-  --color-success: #1E6B3A;
-  --color-success-soft: #E6F3EA;
-  --color-success-border: #A9D3B6;
+  --color-success: #059669;
+  --color-success-soft: #ECFDF5;
+  --color-success-border: #A7F3D0;
 
-  --color-info: #0F3D7A;
-  --color-info-soft: #E8EFF8;
-  --color-info-border: #BFD0E8;
+  --color-info: #0284C7;
+  --color-info-soft: #F0F9FF;
+  --color-info-border: #BAE6FD;
 
-  /* ── 5. WARNA KATEGORI DETEKSI ── */
-  --color-cat-gambling: #8F2D56;
-  --color-cat-gambling-soft: #FDF2F7;
-  --color-cat-gambling-border: #F4B8D1;
+  /* 5. WARNA KATEGORI DETEKSI */
+  --color-cat-gambling: #BE185D;
+  --color-cat-gambling-soft: #FDF2F8;
+  --color-cat-gambling-border: #FBCFE8;
 
-  --color-cat-fraud: #945E00;
+  --color-cat-fraud: #B45309;
   --color-cat-fraud-soft: var(--color-accent-soft);
-  --color-cat-fraud-border: #EBD08A;
+  --color-cat-fraud-border: #FDE68A;
 
-  --color-cat-pornography: #5B3F8C;
-  --color-cat-pornography-soft: #F5F0FB;
-  --color-cat-pornography-border: #D8C7ED;
+  --color-cat-pornography: #7C3AED;
+  --color-cat-pornography-soft: #F5F3FF;
+  --color-cat-pornography-border: #DDD6FE;
 
-  --color-cat-link: #0F6B7A;
-  --color-cat-link-soft: #E6F6F8;
-  --color-cat-link-border: #A7DDE3;
+  --color-cat-link: #0D9488;
+  --color-cat-link-soft: #F0FDFA;
+  --color-cat-link-border: #99F6E4;
 
-  --color-cat-defacement: #B3261E;
-  --color-cat-defacement-soft: var(--color-danger-soft);
-  --color-cat-defacement-border: var(--color-danger-border);
+  --color-cat-defacement: #475569;
+  --color-cat-defacement-soft: #F8FAFC;
+  --color-cat-defacement-border: #CBD5E1;
 
-  /* ── 6. TIPOGRAFI ── */
+  /* 6. TIPOGRAFI */
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
@@ -105,7 +104,7 @@
   --leading-snug: 1.4;
   --leading-normal: 1.55;
 
-  /* ── 7. SPACING (Skala 4px) ── */
+  /* 7. SPACING (Skala 4px) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -117,18 +116,18 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  /* ── 8. RADII ── */
+  /* 8. RADII */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-full: 9999px;
 
-  /* ── 9. SHADOWS & OVERLAY ── */
-  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-overlay: 0 8px 24px rgba(16, 24, 40, 0.16);
-  --color-overlay: rgba(11, 31, 58, 0.55);
+  /* 9. SHADOWS & OVERLAY */
+  --shadow-1: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-overlay: 0 10px 30px rgba(15, 23, 42, 0.16);
+  --color-overlay: rgba(11, 19, 32, 0.70);
 
-  /* ── 10. LAYOUT & KONTROL ── */
+  /* 10. LAYOUT & KONTROL */
   --sidebar-width: 248px;
   --sidebar-collapsed-width: 64px;
   --topbar-height: 56px;
@@ -136,15 +135,12 @@
   --control-height: 36px;
   --control-height-sm: 30px;
 
-  /* ── 11. MOTION & TRANSITION ── */
+  /* 11. MOTION & TRANSITION */
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* ── 12. LEGACY ALIASES — hapus bertahap ────────────────────────────────────
-     Memetakan variabel lama ke token baru terdekat agar kelas lama tetap bekerja
-     tanpa perubahan layout/halaman.
-     ───────────────────────────────────────────────────────────────────────── */
+  /* 12. Alias token kompatibilitas */
   /* Netral & Background */
   --ink: var(--color-text);
   --ink-soft: var(--color-text-secondary);
@@ -243,7 +239,7 @@
   --main-gap: var(--space-6);
 }
 
-/* ── 13. GLOBAL ACCESSIBILITY & MOTION ─────────────────────────────────────── */
+/* 13. Aksesibilitas & Gerakan Global */
 :focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;

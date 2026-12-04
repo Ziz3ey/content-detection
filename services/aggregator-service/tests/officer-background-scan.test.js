@@ -508,3 +508,57 @@ test("Pengujian 9: Endpoint POST /api/v1/scan dengan background:true mengembalik
     server.close();
   }
 });
+
+test("dispatchBatchScan populates resultSummary.pages across selected sites", async () => {
+  const { createScanWorkerService } = require("../src/services/scan-worker-service");
+
+  const site1 = dataAccess.sites.create({
+    name: "Situs Batch 1",
+    url: "https://example.org/one",
+    status: "active",
+  });
+  const site2 = dataAccess.sites.create({
+    name: "Situs Batch 2",
+    url: "https://example.org/two",
+    status: "active",
+  });
+
+  const worker = createScanWorkerService({
+    scanJobs: dataAccess.scanJobs,
+    sites: dataAccess.sites,
+    logger: { info() {}, error() {} },
+    scan: async (input) => ({
+      startUrl: input.crawler.startUrl,
+      emailNotification: { notified: true, sent: true },
+      pages: [
+        {
+          url: input.crawler.startUrl,
+          id: `scan-${input.crawler.startUrl}`,
+          crawl: { success: true, title: input.crawler.startUrl },
+          textDetection: { success: true, data: { detected: false, categories: [] } },
+          linkDetection: { success: true, data: { detected: false, links: [] } },
+          defacementDetection: null,
+        },
+      ],
+    }),
+  });
+
+  const job = await worker.dispatchBatchScan({
+    siteIds: [site1.id, site2.id],
+    officerEmail: "petugas@sumbawakab.go.id",
+  });
+
+  let finished = null;
+  for (let i = 0; i < 40; i += 1) {
+    finished = worker.getJob(job.id);
+    if (finished?.status === "completed") break;
+    await new Promise((r) => setTimeout(r, 15));
+  }
+
+  assert.equal(finished.status, "completed");
+  assert.equal(finished.resultSummary.scanned, 2);
+  assert.equal(finished.resultSummary.totalPages, 2);
+  assert.equal(Array.isArray(finished.resultSummary.pages), true);
+  assert.equal(finished.resultSummary.pages.length, 2);
+  assert.equal(finished.resultSummary.emailNotification.sent, true);
+});
