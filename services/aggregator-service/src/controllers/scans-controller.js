@@ -1,5 +1,8 @@
 const { HttpError } = require("../utils/http-error");
 const { sendJson } = require("../utils/send-json");
+const { readJsonBody } = require("../utils/read-json-body");
+const { recordAudit } = require("../utils/audit-helper");
+const { buildExceptionSnapshot } = require("./exception-controller");
 
 function recentScansController(request, response, scans) {
   const parsedUrl = new URL(request.url, "http://localhost");
@@ -134,11 +137,116 @@ function getScanJobController(_request, response, scanWorker, jobId) {
   sendJson(response, 200, { success: true, data: { job } });
 }
 
+function scanStatsController(request, response, scans) {
+  const parsedUrl = new URL(request.url, "http://localhost");
+  const daysRaw = parsedUrl.searchParams.get("days");
+  const days = daysRaw ? Number(daysRaw) : 7;
+  if (!Number.isInteger(days) || days < 1 || days > 90) {
+    throw new HttpError(400, "INVALID_INPUT", "Parameter 'days' harus bilangan bulat 1 sampai 90.");
+  }
+  const activity = typeof scans.getDailyStats === "function" ? scans.getDailyStats(days) : [];
+  sendJson(response, 200, { success: true, data: { days, activity } });
+}
+
+function scanSourceController(_request, response, scans, id) {
+  let decodedId;
+  try {
+    decodedId = decodeURIComponent(id);
+  } catch {
+    throw new HttpError(400, "INVALID_INPUT", "Scan ID tidak valid.");
+  }
+  const source = typeof scans.findSourceHtml === "function" ? scans.findSourceHtml(decodedId) : null;
+  if (!source) {
+    throw new HttpError(404, "NOT_FOUND", "Data pemindaian tidak ditemukan.");
+  }
+  sendJson(response, 200, {
+    success: true,
+    data: {
+      id: source.id,
+      url: source.url,
+      title: source.title,
+      scannedAt: source.scannedAt,
+      available: Boolean(source.sourceHtml),
+      sourceHtml: source.sourceHtml || null,
+    },
+  });
+}
+
+async function markScanExceptionController(request, response, scans, exceptions, session, activityLogs, id) {
+  let decodedId;
+  try {
+    decodedId = decodeURIComponent(id);
+  } catch {
+    throw new HttpError(400, "INVALID_INPUT", "Scan ID tidak valid.");
+  }
+  const scan = scans.findById(decodedId);
+  if (!scan) {
+    throw new HttpError(404, "NOT_FOUND", "Scan tidak ditemukan.");
+  }
+  if (!exceptions) {
+    throw new HttpError(503, "SERVICE_UNAVAILABLE", "Fitur pengecualian tidak tersedia.");
+  }
+
+  const body = await readJsonBody(request, 16384);
+  const title = typeof body?.title === "string" && body.title.trim() ? body.title.trim() : scan.title || "Konten Resmi Diskominfotik";
+  const reason =
+    typeof body?.reason === "string" && body.reason.trim()
+      ? body.reason.trim()
+      : "Konten resmi/edukasi yang diunggah oleh pihak Diskominfotik sehingga memuat kata kunci indikator.";
+  const uploaderUnit =
+    typeof body?.uploaderUnit === "string" && body.uploaderUnit.trim()
+      ? body.uploaderUnit.trim()
+      : "Diskominfotik";
+  const uploaderName =
+    typeof body?.uploaderName === "string" && body.uploaderName.trim()
+      ? body.uploaderName.trim()
+      : session?.fullName || session?.username || "Petugas Diskominfotik";
+  const matchType = body?.matchType === "prefix" ? "prefix" : "exact";
+  const categories = body?.categories || ["all"];
+
+  const rule = exceptions.create({
+    url: scan.url,
+    matchType,
+    title,
+    reason,
+    uploaderUnit,
+    uploaderName,
+    categories,
+    status: "active",
+    createdBy: session?.username || "admin",
+  });
+
+  const snapshot = buildExceptionSnapshot(rule);
+  scans.updateException(scan.id, rule.id, snapshot);
+
+  recordAudit(activityLogs, {
+    request,
+    session,
+    action: "EXCEPTION_CREATED",
+    targetType: "exception",
+    targetId: rule.id,
+    description: `${session?.username || "petugas"} menandai hasil scan ${scan.url} sebagai konten resmi Diskominfotik (${rule.title}).`,
+    metadata: { scanId: scan.id, url: scan.url, uploaderUnit: rule.uploaderUnit, title: rule.title },
+  });
+
+  sendJson(response, 200, {
+    success: true,
+    data: {
+      exception: rule,
+      exceptionInfo: snapshot,
+      scan: scans.findById(scan.id),
+    },
+  });
+}
+
 module.exports = {
   deleteScanController,
   getScanJobController,
   listScanJobsController,
+  markScanExceptionController,
   recentScansController,
   resendEmailController,
   scanByIdController,
+  scanSourceController,
+  scanStatsController,
 };

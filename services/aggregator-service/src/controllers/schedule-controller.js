@@ -1,4 +1,4 @@
-const { computeNextRunAt } = require("content-detection-data-access");
+const { computeNextRunAt, TARGET_CATEGORIES } = require("content-detection-data-access");
 const { readJsonBody } = require("../utils/read-json-body");
 const { sendJson } = require("../utils/send-json");
 const { HttpError } = require("../utils/http-error");
@@ -14,6 +14,20 @@ function normalizeSchedulePayload(body) {
   }
 
   const targetType = body.targetType === "custom" ? "custom" : "all_active";
+  let targetCategory = null;
+  if (targetType === "all_active" && body.targetCategory !== undefined && body.targetCategory !== null) {
+    const rawCat = String(body.targetCategory).trim().toLowerCase();
+    if (rawCat && rawCat !== "all") {
+      if (!TARGET_CATEGORIES.has(rawCat)) {
+        throw new HttpError(
+          400,
+          "INVALID_INPUT",
+          "Field 'targetCategory' tidak valid. Gunakan 'sumbawakab', 'external', 'local', atau kosongkan.",
+        );
+      }
+      targetCategory = rawCat;
+    }
+  }
   const frequency = ["daily", "weekly", "monthly"].includes(body.frequency) ? body.frequency : "daily";
 
   const timeOfDay = typeof body.timeOfDay === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.test(body.timeOfDay.trim())
@@ -74,6 +88,7 @@ function normalizeSchedulePayload(body) {
   return {
     name,
     targetType,
+    targetCategory,
     siteIds,
     frequency,
     timeOfDay,

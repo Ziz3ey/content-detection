@@ -3,6 +3,7 @@ const {
   MAX_URL_LENGTH,
 } = require("../config/link-detection-config");
 
+// Mendeteksi URL yang sangat panjang (> 75% dari 2048 = 1536 karakter), umum dipakai untuk menyamarkan tujuan asli.
 function analyzeUrlLength(inputUrl) {
   if (inputUrl.length <= MAX_URL_LENGTH * LONG_URL_INDICATOR_RATIO) {
     return null;

@@ -3,12 +3,15 @@ import { LoaderCircle } from "lucide-react";
 import { fetchAuthSession, loginAdmin, logoutAdmin } from "./api.js";
 import LandingPage from "./pages/LandingPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage.jsx";
+import ResetPasswordPage from "./pages/ResetPasswordPage.jsx";
 
 const DashboardView = React.lazy(() => import("./pages/dashboard/DashboardView.jsx"));
 
 export default function App() {
   const [authStatus, setAuthStatus] = useState("checking");
   const [username, setUsername] = useState("");
+  const [currentUser, setCurrentUser] = useState(null);
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [currentHash, setCurrentHash] = useState(() => window.location.hash);
@@ -19,7 +22,10 @@ export default function App() {
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
 
-  const cleanRoute = currentHash.replace(/^#\/?/, "").trim();
+  const [routePathRaw, routeQuery = ""] = currentHash.replace(/^#\/?/, "").split("?");
+  const cleanRoute = routePathRaw.trim();
+  const routeParams = new URLSearchParams(routeQuery);
+  const resetToken = routeParams.get("token") || "";
   const isLandingRoute =
     cleanRoute === "" ||
     cleanRoute === "landing" ||
@@ -28,6 +34,8 @@ export default function App() {
     cleanRoute === "alur-kerja" ||
     cleanRoute === "tentang";
   const isLoginRoute = cleanRoute === "login";
+  const isForgotPasswordRoute = cleanRoute === "lupa-kata-sandi";
+  const isResetPasswordRoute = cleanRoute === "reset-kata-sandi";
 
   useEffect(() => {
     let active = true;
@@ -36,6 +44,12 @@ export default function App() {
         if (!active) return;
         if (session.authenticated) {
           setUsername(session.username);
+          setCurrentUser({
+            username: session.username,
+            fullName: session.fullName || session.username,
+            email: session.email || "",
+            role: session.role || "superadmin",
+          });
           setAuthStatus("authenticated");
         } else {
           setAuthStatus("unauthenticated");
@@ -64,6 +78,12 @@ export default function App() {
     try {
       const session = await loginAdmin(adminUsername, password);
       setUsername(session.username);
+      setCurrentUser({
+        username: session.username,
+        fullName: session.fullName || session.username,
+        email: session.email || "",
+        role: session.role || "superadmin",
+      });
       setAuthStatus("authenticated");
       if (isLandingRoute || isLoginRoute || !cleanRoute) {
         window.location.hash = "ringkasan";
@@ -80,6 +100,7 @@ export default function App() {
     try {
       await logoutAdmin();
       setUsername("");
+      setCurrentUser(null);
       setAuthStatus("unauthenticated");
       window.location.hash = "login";
     } catch (error) {
@@ -99,7 +120,35 @@ export default function App() {
     );
   }
 
+  if (isResetPasswordRoute) {
+    return (
+      <ResetPasswordPage
+        token={resetToken}
+        onBackToLogin={() => {
+          setAuthError("");
+          setAuthStatus("unauthenticated");
+          window.location.hash = "login";
+        }}
+        onRequestNewLink={() => {
+          setAuthError("");
+          window.location.hash = "lupa-kata-sandi";
+        }}
+      />
+    );
+  }
+
   if (authStatus !== "authenticated") {
+    if (isForgotPasswordRoute) {
+      return (
+        <ForgotPasswordPage
+          onBackToLogin={() => {
+            setAuthError("");
+            window.location.hash = "login";
+          }}
+        />
+      );
+    }
+
     if (isLandingRoute) {
       return (
         <LandingPage
@@ -118,6 +167,10 @@ export default function App() {
         onBackToLanding={() => {
           window.location.hash = "landing";
         }}
+        onForgotPassword={() => {
+          setAuthError("");
+          window.location.hash = "lupa-kata-sandi";
+        }}
       />
     );
   }
@@ -134,7 +187,12 @@ export default function App() {
         </main>
       }
     >
-      <DashboardView username={username} onLogout={handleLogout} logoutError={authError} />
+      <DashboardView
+        username={username}
+        currentUser={currentUser}
+        onLogout={handleLogout}
+        logoutError={authError}
+      />
     </Suspense>
   );
 }

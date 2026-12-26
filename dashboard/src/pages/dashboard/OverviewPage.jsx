@@ -65,6 +65,8 @@ export function OverviewPage({
   totalScans = 0,
   sitesWithIndications = 0,
   activityData = [],
+  activityDays = 7,
+  onActivityDaysChange,
   distributionData = [],
   history = [],
   historyLoading = false,
@@ -330,14 +332,27 @@ export function OverviewPage({
       <section className="ov-charts-grid" aria-label="Grafik Analitik">
         <Card className="ov-chart-card">
           <CardHeader
-            title="Aktivitas pemindaian, 7 hari terakhir"
+            title={`Aktivitas pemindaian, ${activityDays} hari terakhir`}
             id="ov-chart-activity-title"
             icon={BarChart2}
             action={
-              <div className="ov-chart-filter-select" aria-label="Filter rentang waktu">
-                <span>7 Hari</span>
-                <ChevronDown size={14} aria-hidden="true" />
-              </div>
+              onActivityDaysChange ? (
+                <select
+                  className="ov-chart-filter-select"
+                  aria-label="Filter rentang waktu grafik"
+                  value={activityDays}
+                  onChange={(e) => onActivityDaysChange(Number(e.target.value))}
+                >
+                  <option value={7}>7 Hari</option>
+                  <option value={14}>14 Hari</option>
+                  <option value={30}>30 Hari</option>
+                </select>
+              ) : (
+                <div className="ov-chart-filter-select" aria-label="Filter rentang waktu">
+                  <span>{activityDays} Hari</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </div>
+              )
             }
           />
           <CardBody>
@@ -464,8 +479,10 @@ export function OverviewPage({
                   const summary = summarizeIndications
                     ? summarizeIndications(page)
                     : { total: 0 };
+                  const isExcluded = Boolean(scan.exceptionInfo || scan.exceptionId);
                   const hasIndication =
                     !isFailed &&
+                    !isExcluded &&
                     ((summarizeIndications && summary.total > 0) ||
                       scanHasIndications(scan));
                   const statusKey = isFailed
@@ -540,9 +557,11 @@ export function OverviewPage({
                       </TableCell>
                       <TableCell className="ov-col-result">
                         <StatusBadge status={statusKey}>
-                          {!isFailed && !hasIndication && hasObstacle
-                            ? "Terkendala"
-                            : undefined}
+                          {isExcluded
+                            ? "Resmi (Dikecualikan)"
+                            : !isFailed && !hasIndication && hasObstacle
+                              ? "Terkendala"
+                              : undefined}
                         </StatusBadge>
                       </TableCell>
                       <TableCell className="ov-col-actions">

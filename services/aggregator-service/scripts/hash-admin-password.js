@@ -1,4 +1,5 @@
 const { hashPassword } = require("../src/services/auth-service");
+const { validatePasswordPolicy } = require("../src/utils/password-policy");
 
 function readPassword() {
   const input = process.stdin;
@@ -46,8 +47,12 @@ function readPassword() {
 
 async function main() {
   const password = await readPassword();
-  if (password.length < 12 || password.length > 1024) {
-    throw new Error("Kata sandi harus berisi 12 sampai 1024 karakter.");
+  const policy = validatePasswordPolicy(password, {
+    username: process.env.ADMIN_USERNAME || "",
+    email: process.env.ADMIN_EMAIL || process.env.EMAIL_TO || "",
+  });
+  if (!policy.valid) {
+    throw new Error(policy.message);
   }
   process.stdout.write(`${hashPassword(password)}\n`);
 }

@@ -63,7 +63,7 @@ after(() => {
 
 test("initializes the test database and creates the scans schema", () => {
   assert.equal(fs.existsSync(databasePath), true);
-  assert.equal(dataAccess.database.pragma("user_version", { simple: true }), 3);
+  assert.equal(dataAccess.database.pragma("user_version", { simple: true }), 5);
   const table = dataAccess.database
     .prepare("SELECT name FROM sqlite_master WHERE type = ? AND name = ?")
     .get("table", "scans");
@@ -240,7 +240,7 @@ test("initializes idempotently and allows a test database file to be cleaned", (
 
   const reopened = initializeDatabase(databasePath);
   try {
-    assert.equal(reopened.pragma("user_version", { simple: true }), 3);
+    assert.equal(reopened.pragma("user_version", { simple: true }), 5);
   } finally {
     reopened.close();
   }
@@ -289,11 +289,12 @@ test("migrates a version 1 database without dropping existing scan rows", () => 
       .get("legacy-id");
     const scheduleCols = migrated.pragma("table_info(schedules)").map((c) => c.name);
 
-    assert.equal(migrated.pragma("user_version", { simple: true }), 3);
+    assert.equal(migrated.pragma("user_version", { simple: true }), 5);
     assert.equal(legacyScan.url, "https://example.test/legacy");
     assert.equal(legacyScan.crawl_metadata, null);
     assert.ok(scheduleCols.includes("cron"));
     assert.ok(scheduleCols.includes("recipient_email"));
+    assert.ok(scheduleCols.includes("target_category"));
   } finally {
     migrated.close();
   }

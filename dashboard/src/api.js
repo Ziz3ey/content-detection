@@ -110,6 +110,28 @@ export function logoutAdmin() {
   });
 }
 
+export function requestPasswordReset(email) {
+  return requestApi("/api/v1/auth/forgot-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function verifyPasswordResetToken(token) {
+  return requestApi(
+    `/api/v1/auth/reset-password/verify?token=${encodeURIComponent(token || "")}`,
+  );
+}
+
+export function resetPassword({ token, password, confirmPassword }) {
+  return requestApi("/api/v1/auth/reset-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token, password, confirmPassword }),
+  });
+}
+
 export function submitScan({
   url,
   maxDepth,
@@ -283,4 +305,98 @@ export async function runScheduleNow(id) {
     method: "POST",
   });
   return data;
+}
+
+// --- Daily Scan Stats (continuous chart data) ---
+export function fetchScanStats(days = 7) {
+  return requestApi(`/api/v1/scans/stats?days=${encodeURIComponent(days)}`);
+}
+
+// --- Scan HTML Source Code Viewer ---
+export function fetchScanSource(scanId) {
+  return requestApi(`/api/v1/scans/${encodeURIComponent(scanId)}/source`);
+}
+
+// --- Content Exceptions (Whitelist Konten Resmi Diskominfotik) ---
+export async function fetchExceptions() {
+  const data = await requestApi("/api/v1/exceptions");
+  return Array.isArray(data?.exceptions) ? data.exceptions : [];
+}
+
+export function createException(payload) {
+  return requestApi("/api/v1/exceptions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateException(id, payload) {
+  return requestApi(`/api/v1/exceptions/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteException(id) {
+  return requestApi(`/api/v1/exceptions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export function markScanAsException(scanId, payload) {
+  return requestApi(`/api/v1/scans/${encodeURIComponent(scanId)}/exception`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+// --- Superadmin User Management ---
+export async function fetchUsers() {
+  const data = await requestApi("/api/v1/users");
+  return Array.isArray(data?.users) ? data.users : [];
+}
+
+export function createUser(payload) {
+  return requestApi("/api/v1/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateUser(id, payload) {
+  return requestApi(`/api/v1/users/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function adminResetUserPassword(id, { newPassword, notifyEmail = true }) {
+  return requestApi(`/api/v1/users/${encodeURIComponent(id)}/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ newPassword, notifyEmail }),
+  });
+}
+
+export function deleteUser(id) {
+  return requestApi(`/api/v1/users/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+// --- Activity Logs / Audit Trail ---
+export async function fetchActivityLogs(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.actor) qs.set("actor", params.actor);
+  if (params.action) qs.set("action", params.action);
+  if (params.targetType) qs.set("targetType", params.targetType);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  const data = await requestApi(`/api/v1/activity-logs${query}`);
+  return Array.isArray(data?.logs) ? data.logs : [];
 }

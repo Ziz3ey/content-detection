@@ -9,6 +9,7 @@ import {
   fetchScanById,
   fetchScanJob,
   fetchScanJobs,
+  fetchScanStats,
   fetchSchedules,
   fetchSites,
   requestApi,
@@ -42,6 +43,9 @@ const ScanDetail = React.lazy(() => import("./ScanDetail.jsx"));
 const ScanWorkbenchPage = React.lazy(() => import("./ScanWorkbenchPage.jsx"));
 const SitesPage = React.lazy(() => import("./SitesPage.jsx"));
 const SchedulesPage = React.lazy(() => import("./SchedulesPage.jsx"));
+const ExceptionsPage = React.lazy(() => import("./ExceptionsPage.jsx"));
+const UsersPage = React.lazy(() => import("./UsersPage.jsx"));
+const ActivityLogsPage = React.lazy(() => import("./ActivityLogsPage.jsx"));
 
 const DASHBOARD_TABS = [
   { id: "ringkasan", label: "Ringkasan", title: "Ringkasan - Pemantauan Web Pemkab Sumbawa" },
@@ -50,6 +54,9 @@ const DASHBOARD_TABS = [
   { id: "pemeriksaan", label: "Pemindaian", title: "Pemindaian - Pemantauan Web Pemkab Sumbawa" },
   { id: "hasil", label: "Hasil terbaru", title: "Hasil Terbaru - Pemantauan Web Pemkab Sumbawa" },
   { id: "riwayat", label: "Riwayat", title: "Riwayat Pemeriksaan - Pemantauan Web Pemkab Sumbawa" },
+  { id: "pengecualian", label: "Pengecualian resmi", title: "Pengecualian Konten Resmi - Pemantauan Web Pemkab Sumbawa" },
+  { id: "pengguna", label: "Akun & Petugas", title: "Manajemen Akun & Petugas - Pemantauan Web Pemkab Sumbawa" },
+  { id: "log-aktivitas", label: "Log aktivitas", title: "Log Aktivitas - Pemantauan Web Pemkab Sumbawa" },
 ];
 
 export function tabFromHash() {
@@ -57,11 +64,13 @@ export function tabFromHash() {
   return DASHBOARD_TABS.some((tab) => tab.id === tabId) ? tabId : "ringkasan";
 }
 
-export default function DashboardView({ username, onLogout, logoutError }) {
+export default function DashboardView({ username, currentUser = null, onLogout, logoutError }) {
+  const userObj = currentUser || { username, fullName: username, email: "", role: "superadmin" };
   const [activeTab, setActiveTab] = useState(tabFromHash);
   const [scanMode, setScanMode] = useState("single");
   const [url, setUrl] = useState("");
   const [officerEmail, setOfficerEmail] = useState(() => {
+    if (currentUser?.email) return currentUser.email;
     try {
       return (
         window.localStorage.getItem("content-detection:officer-email") ||
@@ -71,6 +80,8 @@ export default function DashboardView({ username, onLogout, logoutError }) {
       return "admin@sumbawakab.go.id";
     }
   });
+  const [activityDays, setActivityDays] = useState(7);
+  const [statsActivity, setStatsActivity] = useState(null);
   const [emailError, setEmailError] = useState("");
   const [activeJob, setActiveJob] = useState(null);
   const [maxDepth, setMaxDepth] = useState("1");
@@ -345,12 +356,25 @@ export default function DashboardView({ username, onLogout, logoutError }) {
       .catch(() => setApiHealth("offline"));
   }, []);
 
+  async function loadScanStats(days = activityDays) {
+    try {
+      const data = await fetchScanStats(days);
+      if (Array.isArray(data?.activity)) {
+        setStatsActivity(data.activity);
+      }
+    } catch {
+      // Fallback ke perhitungan lokal dari history jika endpoint belum tersedia
+      setStatsActivity(null);
+    }
+  }
+
   useEffect(() => {
     if (apiHealth === "online") {
       loadSites();
       loadSchedules();
+      loadScanStats(activityDays);
     }
-  }, [apiHealth]);
+  }, [apiHealth, activityDays]);
 
   useEffect(() => {
     const syncTabWithHash = () => setActiveTab(tabFromHash());
@@ -930,8 +954,12 @@ export default function DashboardView({ username, onLogout, logoutError }) {
   const sitesWithIndications = pagesWithIndications;
 
   const activityData = useMemo(() => {
+    if (Array.isArray(statsActivity) && statsActivity.length > 0) {
+      return statsActivity;
+    }
     const days = [];
     const dayNames = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+    const fullDayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
     const now = new Date();
 
     const countsByDay = {};
@@ -943,19 +971,23 @@ export default function DashboardView({ username, onLogout, logoutError }) {
       countsByDay[key] = (countsByDay[key] || 0) + 1;
     }
 
-    for (let i = 6; i >= 0; i--) {
+    for (let i = activityDays - 1; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      const dayLabel = dayNames[d.getDay()];
+      const monthShort = d.toLocaleDateString("id-ID", { month: "short" });
       days.push({
-        label: dayLabel,
+        date: key,
+        label: dayNames[d.getDay()],
+        fullDay: fullDayNames[d.getDay()],
+        shortDate: `${d.getDate()} ${monthShort}`,
         value: countsByDay[key] || 0,
+        isToday: i === 0,
       });
     }
 
     return days;
-  }, [history]);
+  }, [statsActivity, history, activityDays]);
 
   const distributionData = useMemo(() => {
     const categoryCounts = {};
@@ -988,7 +1020,7 @@ export default function DashboardView({ username, onLogout, logoutError }) {
     <AppShell
       activeRoute={activeTab}
       onNavigate={navigateToTab}
-      user={username}
+      user={userObj}
       onLogout={onLogout}
       connection={apiHealth}
       notifications={notifications}
@@ -1018,11 +1050,16 @@ export default function DashboardView({ username, onLogout, logoutError }) {
           totalScans={totalScans}
           sitesWithIndications={sitesWithIndications}
           activityData={activityData}
+          activityDays={activityDays}
+          onActivityDaysChange={setActivityDays}
           distributionData={distributionData}
           history={history}
           historyLoading={historyLoading}
           historyError={historyError}
-          onRefreshHistory={() => loadHistory()}
+          onRefreshHistory={() => {
+            loadHistory();
+            loadScanStats(activityDays);
+          }}
           onNavigate={navigateToTab}
           onViewHistory={handleViewHistory}
           historyToPage={historyToPage}
@@ -1119,7 +1156,28 @@ export default function DashboardView({ username, onLogout, logoutError }) {
           resendingEmail={resendingEmail}
           feedback={detailFeedback}
           onClearFeedback={() => setDetailFeedback(null)}
+          onExceptionUpdated={() => {
+            loadHistory();
+            loadScanStats(activityDays);
+          }}
         />
+      )}
+
+      {activeTab === "pengecualian" && (
+        <ExceptionsPage
+          onChanged={() => {
+            loadHistory();
+            loadScanStats(activityDays);
+          }}
+        />
+      )}
+
+      {activeTab === "pengguna" && (
+        <UsersPage currentUsername={userObj.username} currentRole={userObj.role} />
+      )}
+
+      {activeTab === "log-aktivitas" && (
+        <ActivityLogsPage currentRole={userObj.role} />
       )}
 
       {activeTab === "riwayat" && (
@@ -1166,6 +1224,11 @@ export default function DashboardView({ username, onLogout, logoutError }) {
               resendingEmail={resendingEmail}
               feedback={detailFeedback}
               onClearFeedback={() => setDetailFeedback(null)}
+              onExceptionUpdated={() => {
+                loadHistory();
+                loadScanStats(activityDays);
+                if (lastDetailScanId) handleViewHistory(lastDetailScanId);
+              }}
             />
           )}
         </div>

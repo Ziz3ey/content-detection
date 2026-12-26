@@ -168,3 +168,39 @@ test("persists custom cron and recipientEmail and computes cron nextRunAt in WIT
   assert.notEqual(updated.nextRunAt, created.nextRunAt);
 });
 
+test("persists and validates targetCategory on schedules", () => {
+  const created = dataAccess.schedules.create({
+    name: "Jadwal Khusus Pemkab Sumbawa",
+    targetType: "all_active",
+    targetCategory: "sumbawakab",
+    frequency: "daily",
+    timeOfDay: "03:00",
+  });
+
+  assert.equal(created.targetType, "all_active");
+  assert.equal(created.targetCategory, "sumbawakab");
+
+  const updatedExternal = dataAccess.schedules.update(created.id, {
+    targetCategory: "external",
+  });
+  assert.equal(updatedExternal.targetCategory, "external");
+
+  const updatedCustom = dataAccess.schedules.update(created.id, {
+    targetType: "custom",
+    siteIds: ["site-a"],
+    targetCategory: "sumbawakab",
+  });
+  assert.equal(updatedCustom.targetType, "custom");
+  assert.equal(updatedCustom.targetCategory, null);
+
+  assert.throws(
+    () =>
+      dataAccess.schedules.create({
+        name: "Kategori Tidak Valid",
+        targetType: "all_active",
+        targetCategory: "unknown_cat",
+      }),
+    ScheduleDataValidationError,
+  );
+});
+

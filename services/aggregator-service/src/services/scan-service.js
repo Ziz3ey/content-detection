@@ -1,3 +1,11 @@
+/*
+ * ALUR KERJA PEMINDAIAN END-TO-END (Scan Service):
+ * 1. Minta crawler-service merayapi URL target sesuai batas kedalaman dan jumlah halaman.
+ * 2. Untuk setiap halaman yang berhasil dirayapi, pecah teks panjang menjadi chunk (dengan overlap 300 karakter) bila melewati batas API.
+ * 3. Kirim setiap halaman ke aggregator-service untuk menjalankan deteksi teks, defacement, dan tautan.
+ * 4. Perkaya lokasi temuan (bagian HTML, selector, baris), simpan seluruh hasil ke SQLite (scans).
+ * 5. Kirim notifikasi email otomatis melalui notification-service jika ada indikasi/error atau pada scan terjadwal.
+ */
 const { MAX_TEXT_LENGTH } = require("../config/aggregator-config");
 const { DownstreamError } = require("../clients/json-service-client");
 const { classifyCrawlIssue } = require("../utils/error-classifier");
@@ -115,6 +123,7 @@ function createScanService({
   crawlerClient,
   analyze,
   scans,
+  exceptions = null,
   notificationService,
   logger = console,
 }) {
@@ -369,7 +378,45 @@ function createScanService({
         ...(Array.isArray(page.redirectTrail) && page.redirectTrail.length > 1
           ? { redirectTrail: page.redirectTrail }
           : {}),
+        ...(page.crawlSource ? { crawlSource: page.crawlSource } : {}),
+        ...(page.savedPageFile ? { savedPageFile: page.savedPageFile } : {}),
       };
+
+      const hasIndicatedFinding =
+        page.success &&
+        (detections.textDetection?.data?.detected === true ||
+          detections.linkDetection?.data?.detected === true ||
+          detections.defacementDetection?.data?.detected === true);
+
+      let matchedException = null;
+      let exceptionInfo = null;
+      if (exceptions && typeof exceptions.findMatchForUrl === "function" && page.url) {
+        try {
+          matchedException = exceptions.findMatchForUrl(page.url);
+          if (matchedException) {
+            exceptionInfo = {
+              id: matchedException.id,
+              title: matchedException.title,
+              reason: matchedException.reason,
+              uploaderUnit: matchedException.uploaderUnit || "Diskominfotik",
+              uploaderName: matchedException.uploaderName || null,
+              categories: matchedException.categories || ["all"],
+              matchType: matchedException.matchType || "exact",
+              url: matchedException.url,
+              verifiedAt: new Date().toISOString(),
+            };
+          }
+        } catch {}
+      }
+
+      const shouldStoreSourceHtml =
+        page.success &&
+        typeof page.html === "string" &&
+        page.html.length > 0 &&
+        (hasIndicatedFinding || Boolean(matchedException) || baselineHtml !== undefined);
+
+      const initiatedBy =
+        input.initiatedBy || (scanSource === "SCHEDULED" ? "SYSTEM_SCHEDULER" : null);
 
       const record = {
         url: page.url,
@@ -381,6 +428,10 @@ function createScanService({
         crawlMetadata,
         scanSource,
         officerEmail: input.officerEmail || null,
+        initiatedBy,
+        sourceHtml: shouldStoreSourceHtml ? page.html.slice(0, 512 * 1024) : null,
+        exceptionId: matchedException ? matchedException.id : null,
+        exceptionInfo,
         textDetection: textResult,
         defacementDetection: defacementResult,
         defacementDetectionStatus:
@@ -409,6 +460,10 @@ function createScanService({
         ...(Array.isArray(page.redirectTrail) && page.redirectTrail.length > 1
           ? { redirectTrail: page.redirectTrail }
           : {}),
+        initiatedBy,
+        hasSourceHtml: shouldStoreSourceHtml,
+        exceptionId: matchedException ? matchedException.id : null,
+        exceptionInfo,
         textDetection: detections.textDetection,
         defacementDetection: detections.defacementDetection,
         linkDetection: detections.linkDetection,
@@ -464,7 +519,8 @@ function createScanService({
           startUrl: input.crawler.startUrl,
           records: savedRecords,
           officerEmail: input.officerEmail || null,
-          notifyOnClean: Boolean(input.officerEmail),
+          // Pemindaian terjadwal juga selalu mengirim email, termasuk saat hasil nihil.
+          notifyOnClean: Boolean(input.officerEmail) || scanSource === "SCHEDULED",
           startedAt: input.startedAt || savedRecords[0]?.scannedAt,
           completedAt: new Date().toISOString(),
           crawlSummary,

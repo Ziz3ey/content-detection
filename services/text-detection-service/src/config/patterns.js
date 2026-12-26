@@ -1,3 +1,4 @@
+// Kamus 27 pola kata kunci konten negatif yang terbagi ke dalam 3 kategori (11 judi, 8 pornografi, 8 penipuan).
 const CATEGORY_PATTERNS = Object.freeze({
   gambling: Object.freeze([
     "judi online",
@@ -34,6 +35,7 @@ const CATEGORY_PATTERNS = Object.freeze({
   ]),
 });
 
+// Mengubah daftar per kategori menjadi array datar berisi { pattern, category } untuk dimasukkan ke Trie Aho-Corasick.
 const PATTERN_REGISTRY = Object.freeze(
   Object.entries(CATEGORY_PATTERNS).flatMap(([category, patterns]) =>
     patterns.map((pattern) => Object.freeze({ pattern, category })),

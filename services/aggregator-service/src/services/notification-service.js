@@ -1,5 +1,10 @@
 const nodemailer = require("nodemailer");
-const { buildScanCompletionEmail, summarizeScanFindings } = require("./email-template");
+const {
+  buildScanCompletionEmail,
+  buildPasswordResetEmail,
+  buildPasswordChangedEmail,
+  summarizeScanFindings,
+} = require("./email-template");
 
 class NotificationServiceError extends Error {
   constructor(message, code = "NOTIFICATION_ERROR") {
@@ -304,9 +309,85 @@ function createNotificationService({
     };
   }
 
+  async function sendPasswordResetEmail({
+    to,
+    username,
+    resetUrl,
+    expiresInMinutes = 15,
+    requestedAt = new Date().toISOString(),
+  }) {
+    if (!config || !config.isConfigured || !transporter) {
+      logger.warn?.("[Notification] SMTP belum dikonfigurasi. Email reset kata sandi tidak dapat dikirim.");
+      return {
+        sent: false,
+        status: "not_configured",
+        reason: "SMTP_NOT_CONFIGURED",
+      };
+    }
+
+    const emailContent = buildPasswordResetEmail({
+      username,
+      resetUrl,
+      expiresInMinutes,
+      requestedAt,
+    });
+
+    try {
+      const info = await transporter.sendMail({
+        from: config.from || config.user,
+        to,
+        subject: emailContent.subject,
+        html: emailContent.html,
+        text: emailContent.text,
+      });
+      logger.info?.(`[Notification] Email reset kata sandi berhasil dikirim ke ${to}. MessageID: ${info?.messageId || "N/A"}`);
+      return {
+        sent: true,
+        status: "sent",
+        messageId: info?.messageId,
+      };
+    } catch (sendError) {
+      logger.error?.(`[Notification] Pengiriman email reset kata sandi ke ${to} gagal: ${sendError.message}`);
+      return {
+        sent: false,
+        status: "failed",
+        error: sendError.message,
+      };
+    }
+  }
+
+  async function sendPasswordChangedEmail({
+    to,
+    username,
+    changedAt = new Date().toISOString(),
+  }) {
+    if (!config || !config.isConfigured || !transporter) {
+      return { sent: false, status: "not_configured" };
+    }
+
+    const emailContent = buildPasswordChangedEmail({ username, changedAt });
+
+    try {
+      const info = await transporter.sendMail({
+        from: config.from || config.user,
+        to,
+        subject: emailContent.subject,
+        html: emailContent.html,
+        text: emailContent.text,
+      });
+      logger.info?.(`[Notification] Email konfirmasi ubah kata sandi dikirim ke ${to}. MessageID: ${info?.messageId || "N/A"}`);
+      return { sent: true, status: "sent", messageId: info?.messageId };
+    } catch (sendError) {
+      logger.error?.(`[Notification] Pengiriman email konfirmasi ubah kata sandi gagal: ${sendError.message}`);
+      return { sent: false, status: "failed", error: sendError.message };
+    }
+  }
+
   return {
     notifyScanResults,
     retryScanNotification,
+    sendPasswordResetEmail,
+    sendPasswordChangedEmail,
     getTransporter: () => transporter,
     isConfigured: () => Boolean(config && config.isConfigured),
   };

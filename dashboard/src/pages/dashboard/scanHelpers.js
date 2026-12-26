@@ -341,6 +341,15 @@ const CODE_ERROR_CATALOG = {
     recommendation: "Periksa ukuran halaman target.",
     severity: "medium",
   },
+  SAVED_PAGE_NOT_FOUND: {
+    category: "content_error",
+    title: "Halaman Save Page Lokal Belum Tersedia",
+    message:
+      "Berkas Save Page (.html) lokal untuk situs ini belum disimpan pada folder mirror-html.",
+    recommendation:
+      "Buka situs di browser lalu simpan halaman (Ctrl+S -> Webpage, Complete) ke folder mirror-html OPD terkait.",
+    severity: "medium",
+  },
   REDIRECT_HOST_NOT_ALLOWED: {
     category: "redirect_error",
     title: "Pengalihan ke Domain Eksternal Diblokir",
@@ -832,6 +841,26 @@ export function formatFindingLocation(finding, pageUrl = "") {
       ? `${finding.start}-${finding.end}`
       : null);
 
+  // Fallback client-side text fragment URL jika hasil scan lama belum punya field textFragmentUrl
+  let textFragmentUrl = loc?.textFragmentUrl || null;
+  if (!textFragmentUrl && pageUrl && (finding?.detail || finding?.pattern || finding?.snippet)) {
+    try {
+      const parsed = new URL(pageUrl);
+      parsed.hash = "";
+      const frag = String(finding?.detail || finding?.pattern || finding?.snippet || "")
+        .replace(/^\.\.\.|\.\.\.$/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 60);
+      if (frag) {
+        textFragmentUrl = `${parsed.href}#:~:text=${encodeURIComponent(frag)}`;
+      }
+    } catch {}
+  }
+
+  const viewSourceUrl = loc?.viewSourceUrl || (pageUrl ? `view-source:${pageUrl}` : null);
+  const codeBlock = loc?.codeBlock || null;
+
   const parts = [];
   if (section) parts.push(section);
   if (selector) parts.push(selector);
@@ -845,6 +874,9 @@ export function formatFindingLocation(finding, pageUrl = "") {
     selector,
     line,
     charRange,
+    textFragmentUrl,
+    viewSourceUrl,
+    codeBlock,
     summaryText: parts.join(" · "),
   };
 }
@@ -1256,6 +1288,10 @@ export function historyToPage(scan) {
     url: scan.url,
     scanSource: scan.scanSource || "MANUAL",
     officerEmail: scan.officerEmail || null,
+    initiatedBy: scan.initiatedBy || null,
+    hasSourceHtml: Boolean(scan.hasSourceHtml),
+    exceptionId: scan.exceptionId || null,
+    exceptionInfo: scan.exceptionInfo || null,
     scannedAt: scan.scannedAt,
     depth: scan.crawlMetadata?.depth ?? 0,
     crawl: {

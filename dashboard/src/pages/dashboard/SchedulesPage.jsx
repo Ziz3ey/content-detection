@@ -4,6 +4,7 @@ import { validateOfficerEmail } from "../../api.js";
 import { formatTime } from "../../formatters.js";
 import {
   Alert,
+  Badge,
   Button,
   Checkbox,
   ConfirmDialog,
@@ -20,7 +21,15 @@ import {
   StatusBadge,
   TableEmpty,
   TableSkeleton,
+  Tabs,
 } from "../../components/index.js";
+import {
+  SITE_CATEGORY_IDS,
+  SITE_CATEGORY_META,
+  classifySiteCategory,
+  countSitesByCategory,
+  formatSiteDisplayAddress,
+} from "./siteCategories.js";
 
 const DAYS_OF_WEEK = [
   { value: 1, label: "Senin" },
@@ -141,6 +150,70 @@ function useContainerMode(containerRef, overrideWidth) {
   return measuredMode;
 }
 
+const TARGET_OPTION_TO_CATEGORY = {
+  all_sumbawakab: SITE_CATEGORY_IDS.SUMBAWAKAB,
+  all_external: SITE_CATEGORY_IDS.EXTERNAL,
+  all_local: SITE_CATEGORY_IDS.LOCAL,
+};
+
+function resolveInitialTargetOption(editingSchedule, activeCategoryCounts) {
+  if (editingSchedule) {
+    if (editingSchedule.targetType === "custom") return "custom";
+    if (editingSchedule.targetCategory === SITE_CATEGORY_IDS.SUMBAWAKAB) return "all_sumbawakab";
+    if (editingSchedule.targetCategory === SITE_CATEGORY_IDS.EXTERNAL) return "all_external";
+    if (editingSchedule.targetCategory === SITE_CATEGORY_IDS.LOCAL) return "all_local";
+    return "all_active";
+  }
+  return activeCategoryCounts[SITE_CATEGORY_IDS.SUMBAWAKAB] > 0
+    ? "all_sumbawakab"
+    : "all_active";
+}
+
+export function formatScheduleTarget(schedule, sites = []) {
+  if (!schedule) {
+    return { text: "—", badgeLabel: "", badgeTone: "neutral" };
+  }
+
+  if (schedule.targetType === "all_active") {
+    if (schedule.targetCategory && SITE_CATEGORY_META[schedule.targetCategory]) {
+      const meta = SITE_CATEGORY_META[schedule.targetCategory];
+      const activeInCat = sites.filter(
+        (s) => s && s.status === "active" && classifySiteCategory(s) === schedule.targetCategory,
+      ).length;
+      return {
+        text:
+          sites.length > 0
+            ? `Situs ${meta.label} aktif (${activeInCat} situs)`
+            : `Situs ${meta.label} aktif`,
+        badgeLabel: meta.shortLabel,
+        badgeTone: meta.badgeTone,
+      };
+    }
+    return { text: "Semua situs aktif", badgeLabel: "", badgeTone: "neutral" };
+  }
+
+  const ids = Array.isArray(schedule.siteIds) ? schedule.siteIds : [];
+  const matchedSites = ids
+    .map((id) => sites.find((s) => s && s.id === id))
+    .filter(Boolean);
+  const categories = Array.from(new Set(matchedSites.map((s) => classifySiteCategory(s))));
+
+  if (categories.length === 1 && SITE_CATEGORY_META[categories[0]]) {
+    const meta = SITE_CATEGORY_META[categories[0]];
+    return {
+      text: `${ids.length} situs terpilih`,
+      badgeLabel: meta.shortLabel,
+      badgeTone: meta.badgeTone,
+    };
+  }
+
+  return {
+    text: `${ids.length} situs terpilih`,
+    badgeLabel: "",
+    badgeTone: "neutral",
+  };
+}
+
 function ScheduleFormModal({
   open,
   editingSchedule,
@@ -150,14 +223,30 @@ function ScheduleFormModal({
   busy,
   error,
 }) {
+  const activeSites = useMemo(
+    () => sites.filter((s) => s && s.status === "active"),
+    [sites],
+  );
+  const activeCategoryCounts = useMemo(
+    () => countSitesByCategory(activeSites),
+    [activeSites],
+  );
+
   const initialPreset = editingSchedule?.cron
     ? "custom"
     : editingSchedule?.frequency || "daily";
 
   const [name, setName] = useState(editingSchedule?.name || "");
-  const [targetType, setTargetType] = useState(editingSchedule?.targetType || "all_active");
+  const [targetOption, setTargetOption] = useState(() =>
+    resolveInitialTargetOption(editingSchedule, activeCategoryCounts),
+  );
   const [selectedSiteIds, setSelectedSiteIds] = useState(
     Array.isArray(editingSchedule?.siteIds) ? editingSchedule.siteIds : [],
+  );
+  const [pickerCategory, setPickerCategory] = useState(() =>
+    activeCategoryCounts[SITE_CATEGORY_IDS.SUMBAWAKAB] > 0
+      ? SITE_CATEGORY_IDS.SUMBAWAKAB
+      : SITE_CATEGORY_IDS.ALL,
   );
   const [siteSearch, setSiteSearch] = useState("");
   const [preset, setPreset] = useState(initialPreset);
@@ -180,20 +269,61 @@ function ScheduleFormModal({
   const [emailError, setEmailError] = useState("");
   const [targetError, setTargetError] = useState("");
 
-  const activeSites = useMemo(
-    () => sites.filter((s) => s && s.status === "active"),
-    [sites],
+  const pickerTabItems = useMemo(
+    () => [
+      {
+        id: SITE_CATEGORY_IDS.SUMBAWAKAB,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.SUMBAWAKAB].shortLabel,
+        count: activeCategoryCounts[SITE_CATEGORY_IDS.SUMBAWAKAB],
+      },
+      {
+        id: SITE_CATEGORY_IDS.EXTERNAL,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.EXTERNAL].shortLabel,
+        count: activeCategoryCounts[SITE_CATEGORY_IDS.EXTERNAL],
+      },
+      {
+        id: SITE_CATEGORY_IDS.LOCAL,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.LOCAL].shortLabel,
+        count: activeCategoryCounts[SITE_CATEGORY_IDS.LOCAL],
+      },
+      {
+        id: SITE_CATEGORY_IDS.ALL,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.ALL].shortLabel,
+        count: activeCategoryCounts[SITE_CATEGORY_IDS.ALL],
+      },
+    ],
+    [activeCategoryCounts],
   );
+
+  const pickerCategorySites = useMemo(() => {
+    if (pickerCategory === SITE_CATEGORY_IDS.ALL) return activeSites;
+    return activeSites.filter((s) => classifySiteCategory(s) === pickerCategory);
+  }, [activeSites, pickerCategory]);
 
   const visibleSites = useMemo(() => {
     const q = siteSearch.trim().toLowerCase();
-    if (!q) return activeSites;
-    return activeSites.filter(
+    if (!q) return pickerCategorySites;
+    return pickerCategorySites.filter(
       (s) =>
         (s.name && s.name.toLowerCase().includes(q)) ||
-        (s.url && s.url.toLowerCase().includes(q)),
+        (s.url && s.url.toLowerCase().includes(q)) ||
+        (s.allowedHost && s.allowedHost.toLowerCase().includes(q)),
     );
-  }, [activeSites, siteSearch]);
+  }, [pickerCategorySites, siteSearch]);
+
+  const selectedTargetCategory = TARGET_OPTION_TO_CATEGORY[targetOption] || null;
+  const resolvedTargetType = targetOption === "custom" ? "custom" : "all_active";
+
+  const handleSelectVisibleSites = () => {
+    setSelectedSiteIds((prev) => {
+      const merged = new Set(prev);
+      for (const site of visibleSites) {
+        merged.add(site.id);
+      }
+      return Array.from(merged);
+    });
+    if (targetError) setTargetError("");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -207,7 +337,7 @@ function ScheduleFormModal({
       return;
     }
 
-    if (targetType === "custom" && selectedSiteIds.length === 0) {
+    if (resolvedTargetType === "custom" && selectedSiteIds.length === 0) {
       setTargetError("Pilih minimal satu situs untuk target situs tertentu.");
       return;
     }
@@ -245,8 +375,9 @@ function ScheduleFormModal({
 
     await onSave({
       name: name.trim(),
-      targetType,
-      siteIds: targetType === "custom" ? selectedSiteIds : [],
+      targetType: resolvedTargetType,
+      targetCategory: resolvedTargetType === "all_active" ? selectedTargetCategory : null,
+      siteIds: resolvedTargetType === "custom" ? selectedSiteIds : [],
       frequency: resolvedFrequency,
       timeOfDay: resolvedTime,
       dayOfWeek: resolvedDow,
@@ -425,28 +556,60 @@ function ScheduleFormModal({
         >
           <Select
             id="schedule-target-select"
-            value={targetType}
+            value={targetOption}
             onChange={(e) => {
-              setTargetType(e.target.value);
+              setTargetOption(e.target.value);
               if (targetError) setTargetError("");
             }}
             disabled={busy}
             options={[
+              {
+                value: "all_sumbawakab",
+                label: `Situs Pemkab Sumbawa aktif (${activeCategoryCounts[SITE_CATEGORY_IDS.SUMBAWAKAB]} situs)`,
+              },
+              {
+                value: "all_external",
+                label: `Situs di Luar aktif (${activeCategoryCounts[SITE_CATEGORY_IDS.EXTERNAL]} situs)`,
+              },
+              {
+                value: "all_local",
+                label: `Web Uji Lokal aktif (${activeCategoryCounts[SITE_CATEGORY_IDS.LOCAL]} situs)`,
+              },
               { value: "all_active", label: `Semua situs aktif (${activeSites.length} situs)` },
               { value: "custom", label: "Pilih situs tertentu" },
             ]}
           />
         </Field>
 
-        {targetType === "custom" && (
+        {selectedTargetCategory && SITE_CATEGORY_META[selectedTargetCategory] && (
+          <div className="sc-target-preview">
+            <Badge tone={SITE_CATEGORY_META[selectedTargetCategory].badgeTone}>
+              {SITE_CATEGORY_META[selectedTargetCategory].label}
+            </Badge>
+            <span className="sc-target-preview__text">
+              {SITE_CATEGORY_META[selectedTargetCategory].description}
+            </span>
+          </div>
+        )}
+
+        {resolvedTargetType === "custom" && (
           <div className="sc-site-picker">
+            <Tabs
+              aria-label="Filter kategori situs jadwal"
+              items={pickerTabItems}
+              activeId={pickerCategory}
+              onChange={(nextCat) => setPickerCategory(nextCat)}
+              className="sc-site-picker__tabs"
+            />
+
             <div className="sc-site-picker__top">
               <span className="sc-site-picker__count">{selectedSiteIds.length} dipilih</span>
               <div className="sc-site-picker__actions">
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setSelectedSiteIds(activeSites.map((s) => s.id))}
+                  disabled={visibleSites.length === 0}
+                  onClick={handleSelectVisibleSites}
                 >
                   Pilih semua
                 </Button>
@@ -470,23 +633,37 @@ function ScheduleFormModal({
             />
 
             {visibleSites.length === 0 ? (
-              <p className="ui-field__hint">Tidak ada situs aktif yang cocok.</p>
+              <p className="ui-field__hint">
+                Tidak ada situs aktif yang cocok pada kategori ini.
+              </p>
             ) : (
               <div className="sc-site-picker__list" role="group" aria-label="Pilihan situs jadwal">
                 {visibleSites.map((site) => {
                   const checked = selectedSiteIds.includes(site.id);
+                  const siteCategory = classifySiteCategory(site);
+                  const siteCategoryMeta = SITE_CATEGORY_META[siteCategory];
                   return (
                     <div key={site.id} className="sc-site-picker__row">
-                      <Checkbox
-                        label={site.name}
-                        description={site.url}
-                        checked={checked}
-                        onChange={() =>
-                          setSelectedSiteIds((prev) =>
-                            checked ? prev.filter((id) => id !== site.id) : [...prev, site.id],
-                          )
-                        }
-                      />
+                      <div className="sc-site-picker__row-main">
+                        <Checkbox
+                          label={site.name}
+                          description={formatSiteDisplayAddress(site)}
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedSiteIds((prev) =>
+                              checked ? prev.filter((id) => id !== site.id) : [...prev, site.id],
+                            )
+                          }
+                        />
+                        {pickerCategory === SITE_CATEGORY_IDS.ALL && (
+                          <Badge
+                            tone={siteCategoryMeta.badgeTone}
+                            className="sc-site-picker__badge"
+                          >
+                            {siteCategoryMeta.shortLabel}
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -694,16 +871,13 @@ export function SchedulesPage({
                     />
                   ) : (
                     paginatedSchedules.map((schedule) => {
-                      const targetSummary =
-                        schedule.targetType === "all_active"
-                          ? "Semua situs aktif"
-                          : `${Array.isArray(schedule.siteIds) ? schedule.siteIds.length : 0} situs terpilih`;
+                      const targetInfo = formatScheduleTarget(schedule, sites);
                       const freq = formatScheduleFrequency(schedule);
                       const isActive = schedule.status === "active";
                       const isBusy = actionInProgressId === schedule.id;
                       const recipientText = schedule.recipientEmail || "Email default sistem";
                       const lastText = schedule.lastRunAt ? formatTime(schedule.lastRunAt) : "Belum pernah";
-                      const nextText = schedule.nextRunAt ? formatTime(schedule.nextRunAt) : "—";
+                      const nextText = isActive && schedule.nextRunAt ? formatTime(schedule.nextRunAt) : "—";
 
                       return (
                         <tr key={schedule.id} className="sc-table-row">
@@ -712,7 +886,12 @@ export function SchedulesPage({
                               <span className="sc-name-title" title={schedule.name}>
                                 {schedule.name}
                               </span>
-                              <span className="sc-name-sub">{targetSummary}</span>
+                              <div className="sc-name-sub-row">
+                                <span className="sc-name-sub">{targetInfo.text}</span>
+                                {targetInfo.badgeLabel && (
+                                  <Badge tone={targetInfo.badgeTone}>{targetInfo.badgeLabel}</Badge>
+                                )}
+                              </div>
                               {containerMode !== "desktop" && (
                                 <span className="sc-inline-meta">
                                   {freq.isCustomRaw ? <code>{freq.text}</code> : freq.text} &bull;{" "}

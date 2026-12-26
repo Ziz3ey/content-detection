@@ -39,11 +39,16 @@ function createApp(options = {}) {
   const clients =
     options.clients || createClients(config, { fetchImpl: options.fetchImpl });
   const analyze = options.analyze || createAggregatorService(clients, logger);
-  const auth = options.auth || createAuthService(config.auth);
   const loginRateLimiter =
     options.loginRateLimiter !== undefined
       ? options.loginRateLimiter
       : createLoginRateLimiter(config.loginRateLimit || {});
+  const passwordResetRateLimiter =
+    options.passwordResetRateLimiter !== undefined
+      ? options.passwordResetRateLimiter
+      : createLoginRateLimiter(
+          config.passwordResetRateLimit || { maxAttempts: 5, windowMs: 15 * 60 * 1000 },
+        );
   const ownsDataAccess = options.dataAccess === undefined;
   const dataAccess =
     options.dataAccess ||
@@ -58,12 +63,23 @@ function createApp(options = {}) {
       transporter: options.transporter,
       logger,
     });
+  const auth =
+    options.auth ||
+    createAuthService({
+      ...config.auth,
+      dashboardOrigin: config.dashboardOrigin,
+      authRepository: dataAccess.auth,
+      userRepository: dataAccess.users,
+      notificationService,
+      logger,
+    });
   const scan =
     options.scan ||
     createScanService({
       crawlerClient: clients.crawler,
       analyze,
       scans: dataAccess.scans,
+      exceptions: dataAccess.exceptions,
       notificationService,
       logger,
     });
@@ -119,7 +135,7 @@ function createApp(options = {}) {
       }
 
       response.writeHead(204, {
-        "Access-Control-Allow-Methods": reqMethod === "PUT" ? "GET, POST, PUT, DELETE, OPTIONS" : "GET, POST, DELETE, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
         "Access-Control-Max-Age": "600",
       });
@@ -141,6 +157,12 @@ function createApp(options = {}) {
       dataAccess.notifications,
       scanWorker,
       loginRateLimiter,
+      passwordResetRateLimiter,
+      {
+        users: dataAccess.users,
+        activityLogs: dataAccess.activityLogs,
+        exceptions: dataAccess.exceptions,
+      },
     ).catch((error) => handleError(error, response, logger));
   });
 

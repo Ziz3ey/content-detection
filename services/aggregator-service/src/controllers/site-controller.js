@@ -1,6 +1,7 @@
 const { readJsonBody } = require("../utils/read-json-body");
 const { sendJson } = require("../utils/send-json");
 const { HttpError } = require("../utils/http-error");
+const { recordAudit } = require("../utils/audit-helper");
 
 function normalizeSitePayload(body) {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
@@ -94,8 +95,9 @@ async function deleteSiteController(_request, response, sites, id) {
   sendJson(response, 200, { success: true, data: { deleted: true } });
 }
 
-async function scanSitesController(request, response, scan, sites, scanWorker) {
+async function scanSitesController(request, response, scan, sites, scanWorker, session = null, activityLogs = null) {
   const body = await readJsonBody(request);
+  const initiatedBy = session?.username || null;
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "INVALID_INPUT", "Body harus berupa object JSON.");
   }
@@ -133,11 +135,34 @@ async function scanSitesController(request, response, scan, sites, scanWorker) {
     if (!officerEmail) {
       throw new HttpError(400, "INVALID_INPUT", "Email petugas wajib diisi untuk pemindaian.");
     }
+    const emailMismatch = Boolean(
+      session?.email &&
+        officerEmail &&
+        session.email.toLowerCase() !== officerEmail.toLowerCase(),
+    );
     const job = await scanWorker.dispatchBatchScan({
       siteIds,
       maxDepth,
       maxPages,
       officerEmail,
+      initiatedBy,
+    });
+
+    recordAudit(activityLogs, {
+      request,
+      session,
+      action: "SCAN_STARTED",
+      targetType: "scan",
+      targetId: job.id,
+      description: `Akun "${initiatedBy || "petugas"}" memulai pemindaian massal (${siteIds.length} situs) dengan email laporan ${officerEmail}${emailMismatch ? " (PERINGATAN: email berbeda dari akun login)" : ""}.`,
+      metadata: {
+        siteCount: siteIds.length,
+        officerEmail,
+        accountEmail: session?.email || null,
+        emailMismatch,
+        scanType: "batch",
+        jobId: job.id,
+      },
     });
 
     sendJson(response, 202, {
@@ -146,8 +171,10 @@ async function scanSitesController(request, response, scan, sites, scanWorker) {
         jobId: job.id,
         status: job.status,
         officerEmail: job.officerEmail,
+        initiatedBy,
         targetUrl: job.targetUrl,
         startedAt: job.startedAt,
+        emailMismatch,
         message: "Pemindaian situs massal telah dimulai di latar belakang. Anda dapat menutup browser.",
       },
     });
@@ -181,6 +208,7 @@ async function scanSitesController(request, response, scan, sites, scanWorker) {
       },
       baselinesByUrl,
       officerEmail,
+      initiatedBy,
     };
     const effectiveMaxDepth = body.maxDepth !== undefined ? Number(body.maxDepth) : (site.maxDepth ?? 1);
     const effectiveMaxPages = body.maxPages !== undefined ? Number(body.maxPages) : (site.maxPages ?? 20);

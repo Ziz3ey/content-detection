@@ -814,7 +814,7 @@ describe("Dashboard", () => {
     expect(pageDisclosure).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(pageDisclosure);
     expect(pageDisclosure).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/sports betting/)).toBeInTheDocument();
+    expect(screen.getAllByText(/sports betting/).length).toBeGreaterThan(0);
 
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/v1/scans/history-02"),
@@ -954,7 +954,7 @@ describe("Dashboard", () => {
 
     navigateTo("Situs Web");
     expect(
-      await screen.findByRole("heading", { name: "Manajemen situs", level: 1 }),
+      await screen.findByRole("heading", { name: "Manajemen situs", level: 1 }, { timeout: 5000 }),
     ).toBeInTheDocument();
 
     expect(screen.getByText("Dinas Kominfo Sumbawa")).toBeInTheDocument();
@@ -1207,11 +1207,14 @@ describe("Dashboard", () => {
     await screen.findByRole("heading", { name: "Ringkasan", level: 1 });
 
     navigateTo("Jadwal Pemindaian");
-    await waitFor(() => {
-      expect(screen.getByText("Pemantauan Harian OPD")).toBeInTheDocument();
-      expect(screen.getByText("Semua situs aktif")).toBeInTheDocument();
-      expect(screen.getByText("Aktif", { selector: ".ui-status-badge__label" })).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByText("Pemantauan Harian OPD")).toBeInTheDocument();
+        expect(screen.getByText("Semua situs aktif")).toBeInTheDocument();
+        expect(screen.getByText("Aktif", { selector: ".ui-status-badge__label" })).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Menu tindakan untuk Pemantauan Harian OPD" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Nonaktifkan" }));

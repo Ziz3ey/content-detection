@@ -427,6 +427,15 @@ const CODE_FALLBACKS = {
       "Periksa status layanan backend crawler dan ketersediaan situs target.",
     severity: "critical",
   },
+  SAVED_PAGE_NOT_FOUND: {
+    category: "content_error",
+    title: "Halaman Save Page Lokal Belum Tersedia",
+    message:
+      "Berkas Save Page (.html) lokal untuk situs ini belum disimpan pada folder mirror-html.",
+    recommendation:
+      "Simpan halaman situs melalui browser (Ctrl+S -> Webpage, Complete) ke folder mirror-html OPD terkait.",
+    severity: "medium",
+  },
 };
 
 function classifyCrawlIssue({ error = null, httpStatus = null, url = "" } = {}) {

@@ -190,3 +190,46 @@ test("scheduler passes schedule recipientEmail and advances cron nextRunAt", asy
   assert.equal(updated.recipientEmail, "csirt@sumbawakab.go.id");
   assert.equal(updated.cron, "*/15 * * * *");
 });
+
+test("scheduler filters active target sites by targetCategory (sumbawakab vs local vs external)", async () => {
+  dataAccess.sites.create({
+    name: "Diskominfo Sumbawa",
+    url: "https://diskominfotik.sumbawakab.go.id/",
+    status: "active",
+  });
+  dataAccess.sites.create({
+    name: "Bappeda Kota Mataram",
+    url: "https://bappeda.mataramkota.go.id/",
+    status: "active",
+  });
+  dataAccess.sites.create({
+    name: "Sampel Uji Lokal",
+    url: "http://127.0.0.1:8080/positive-judi-01.html",
+    status: "active",
+  });
+
+  const sumbawaSchedule = dataAccess.schedules.create({
+    name: "Pemantauan Pemkab Sumbawa",
+    targetType: "all_active",
+    targetCategory: "sumbawakab",
+    nextRunAt: "2026-10-29T00:00:00.000Z",
+  });
+
+  const scannedUrls = [];
+  const scheduler = createSchedulerService({
+    dataAccess,
+    scan: async (input) => {
+      scannedUrls.push(input.crawler.startUrl);
+      return {
+        startUrl: input.crawler.startUrl,
+        pages: [{ url: input.crawler.startUrl, crawl: { success: true } }],
+      };
+    },
+    enabled: false,
+  });
+
+  const result = await scheduler.executeSchedule(sumbawaSchedule);
+
+  assert.equal(result.status, "success");
+  assert.deepEqual(scannedUrls, ["https://diskominfotik.sumbawakab.go.id/"]);
+});

@@ -77,11 +77,12 @@ $Services = @(
     Health = 'http://127.0.0.1:8080/index.html'
   },
   @{
-    Name   = 'dashboard'
-    Port   = 5173
-    Dir    = Join-Path $ProjectRoot 'dashboard'
-    Cmd    = 'npx vite --port 5173 --host 0.0.0.0'
-    Health = 'http://localhost:5173/health'
+    Name       = 'dashboard'
+    Port       = 5173
+    Dir        = Join-Path $ProjectRoot 'dashboard'
+    Cmd        = 'node node_modules/vite/bin/vite.js --port 5173 --host 0.0.0.0'
+    Health     = 'http://localhost:5173/health'
+    TimeoutSec = 60
   }
 )
 
@@ -173,7 +174,7 @@ function Start-ManagedService {
   }
 
   # Wait for health or port readiness
-  $timeoutSec = 30
+  $timeoutSec = if ($Svc['TimeoutSec']) { [int]$Svc['TimeoutSec'] } else { 30 }
   $elapsed = 0
   $isReady = $false
 

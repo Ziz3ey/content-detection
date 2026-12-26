@@ -12,6 +12,9 @@ const ROUTE_LABELS = {
   pemeriksaan: "Pemindaian",
   hasil: "Hasil terbaru",
   riwayat: "Riwayat",
+  pengecualian: "Pengecualian resmi",
+  pengguna: "Akun & Petugas",
+  "log-aktivitas": "Log aktivitas",
 };
 
 export function Topbar({
@@ -37,6 +40,11 @@ export function Topbar({
     if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
     return name.slice(0, 2).toUpperCase();
   };
+
+  const displayUser =
+    typeof user === "object"
+      ? user?.fullName || user?.username || "admin"
+      : user || "admin";
 
   return (
     <header className="shell-topbar" role="banner">
@@ -97,9 +105,9 @@ export function Topbar({
         {/* Profil Pengguna Ringkas */}
         <div className="shell-topbar__user desktop-only">
           <div className="shell-user-avatar" aria-hidden="true">
-            {getInitials(user)}
+            {getInitials(displayUser)}
           </div>
-          <span className="shell-topbar__user-name">{user || "admin"}</span>
+          <span className="shell-topbar__user-name">{displayUser}</span>
           <ChevronDown size={14} className="shell-topbar__user-chevron" aria-hidden="true" />
         </div>
       </div>

@@ -1029,9 +1029,177 @@ Email otomatis untuk petugas pemindaian, mohon tidak membalas langsung ke alamat
   };
 }
 
+function buildPasswordResetEmail({
+  username,
+  resetUrl,
+  expiresInMinutes = 15,
+  requestedAt = new Date().toISOString(),
+}) {
+  const formattedTime = formatWitaTime(requestedAt);
+  const subject = "Permintaan Reset Kata Sandi - Sistem Pemantauan Web Pemkab Sumbawa";
+
+  const html = `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1f2937; line-height: 1.5;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f3f4f6; padding: 24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border: 1px solid #e5e7eb;">
+          <tr>
+            <td style="background-color: #1e3a8a; padding: 20px 24px; color: #ffffff;">
+              <div style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 700; color: #bfdbfe;">
+                PEMERINTAH KABUPATEN SUMBAWA
+              </div>
+              <h1 style="margin: 6px 0 0; font-size: 18px; font-weight: 700; line-height: 1.3;">
+                Reset Kata Sandi Akun Petugas
+              </h1>
+              <div style="margin-top: 4px; font-size: 12px; color: #bfdbfe;">
+                Sistem Pemantauan &amp; Deteksi Konten Negatif &bull; CSIRT Dinas Kominfosandi
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 24px;">
+              <p style="margin-top: 0; font-size: 14px; color: #374151;">
+                Yth. <strong>${escapeHtml(username)}</strong>,
+              </p>
+              <p style="font-size: 14px; color: #374151;">
+                Kami menerima permintaan untuk mengatur ulang kata sandi akun Anda pada Dashboard Sistem Pemantauan Web Pemerintah Kabupaten Sumbawa pada <strong>${escapeHtml(formattedTime)}</strong>.
+              </p>
+              <p style="font-size: 14px; color: #374151;">
+                Silakan klik tombol di bawah ini untuk membuat kata sandi baru. Tautan ini hanya berlaku selama <strong>${escapeHtml(String(expiresInMinutes))} menit</strong> dan hanya dapat digunakan satu kali.
+              </p>
+              <div style="margin: 24px 0; text-align: center;">
+                <a href="${escapeHtml(resetUrl)}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1d4ed8; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 6px;">
+                  Atur Ulang Kata Sandi
+                </a>
+              </div>
+              <div style="padding: 12px 14px; background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 12px; color: #4b5563; word-break: break-all;">
+                <div style="font-weight: 600; margin-bottom: 4px; color: #374151;">Jika tombol tidak dapat diklik, salin tautan berikut ke peramban Anda:</div>
+                <a href="${escapeHtml(resetUrl)}" style="color: #1d4ed8;">${escapeHtml(resetUrl)}</a>
+              </div>
+              <div style="margin-top: 20px; padding: 12px 14px; background-color: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 6px; font-size: 12px; color: #78350f;">
+                <strong>Peringatan Keamanan:</strong> Jika Anda tidak merasa meminta pengaturan ulang kata sandi ini, abaikan email ini. Kata sandi akun Anda tidak akan berubah selama tautan di atas tidak digunakan.
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f9fafb; border-top: 1px solid #e5e7eb; padding: 14px 24px; text-align: center; font-size: 11px; color: #6b7280;">
+              Sistem Pemantauan &amp; Deteksi Konten Negatif Pemerintah Kabupaten Sumbawa<br>
+              Email otomatis keamanan akun, mohon tidak membalas langsung ke alamat ini.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`.trim();
+
+  const text = `
+PEMERINTAH KABUPATEN SUMBAWA
+Reset Kata Sandi Akun Petugas
+
+Yth. ${username},
+
+Kami menerima permintaan untuk mengatur ulang kata sandi akun Anda pada Dashboard Sistem Pemantauan Web Pemerintah Kabupaten Sumbawa (${formattedTime}).
+
+Buka tautan berikut untuk membuat kata sandi baru (berlaku selama ${expiresInMinutes} menit dan hanya dapat digunakan satu kali):
+${resetUrl}
+
+PERINGATAN KEAMANAN:
+Jika Anda tidak merasa meminta reset kata sandi, abaikan email ini. Kata sandi Anda tidak akan berubah.
+
+---
+Sistem Pemantauan Web Pemerintah Kabupaten Sumbawa
+Email otomatis, mohon tidak membalas langsung ke alamat ini.
+`.trim();
+
+  return { subject, html, text };
+}
+
+function buildPasswordChangedEmail({
+  username,
+  changedAt = new Date().toISOString(),
+}) {
+  const formattedTime = formatWitaTime(changedAt);
+  const subject = "Konfirmasi Perubahan Kata Sandi - Sistem Pemantauan Web Pemkab Sumbawa";
+
+  const html = `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1f2937; line-height: 1.5;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f3f4f6; padding: 24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); border: 1px solid #e5e7eb;">
+          <tr>
+            <td style="background-color: #065f46; padding: 20px 24px; color: #ffffff;">
+              <div style="font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 700; color: #a7f3d0;">
+                PEMERINTAH KABUPATEN SUMBAWA
+              </div>
+              <h1 style="margin: 6px 0 0; font-size: 18px; font-weight: 700; line-height: 1.3;">
+                Kata Sandi Berhasil Diperbarui
+              </h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 24px;">
+              <p style="margin-top: 0; font-size: 14px; color: #374151;">
+                Yth. <strong>${escapeHtml(username)}</strong>,
+              </p>
+              <p style="font-size: 14px; color: #374151;">
+                Kata sandi akun Anda pada Sistem Pemantauan Web Pemerintah Kabupaten Sumbawa telah berhasil diperbarui pada <strong>${escapeHtml(formattedTime)}</strong>. Seluruh sesi masuk sebelumnya telah diakhiri demi keamanan.
+              </p>
+              <div style="margin-top: 16px; padding: 12px 14px; background-color: #fef2f2; border: 1px solid #fecaca; border-left: 4px solid #dc2626; border-radius: 6px; font-size: 12px; color: #991b1b;">
+                Jika Anda tidak melakukan perubahan ini, segera hubungi administrator sistem Dinas Kominfosandi Kabupaten Sumbawa.
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f9fafb; border-top: 1px solid #e5e7eb; padding: 14px 24px; text-align: center; font-size: 11px; color: #6b7280;">
+              Sistem Pemantauan &amp; Deteksi Konten Negatif Pemerintah Kabupaten Sumbawa
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`.trim();
+
+  const text = `
+PEMERINTAH KABUPATEN SUMBAWA
+Konfirmasi Perubahan Kata Sandi
+
+Yth. ${username},
+
+Kata sandi akun Anda pada Sistem Pemantauan Web Pemerintah Kabupaten Sumbawa telah berhasil diperbarui pada ${formattedTime}. Seluruh sesi masuk sebelumnya telah diakhiri demi keamanan.
+
+Jika Anda tidak melakukan perubahan ini, segera hubungi administrator sistem Dinas Kominfosandi Kabupaten Sumbawa.
+`.trim();
+
+  return { subject, html, text };
+}
+
 module.exports = {
   buildScanCompletionEmail,
   buildScanAlertEmail: buildScanCompletionEmail,
+  buildPasswordResetEmail,
+  buildPasswordChangedEmail,
   formatWitaTime,
   summarizeScanFindings,
   CATEGORY_NAMES,

@@ -22,7 +22,7 @@ import {
  * - onBackToLanding: function
  */
 
-export function LoginPage({ onLogin, error, busy, onBackToLanding }) {
+export function LoginPage({ onLogin, error, busy, onBackToLanding, onForgotPassword }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [validationError, setValidationError] = useState("");
@@ -45,6 +45,13 @@ export function LoginPage({ onLogin, error, busy, onBackToLanding }) {
     if (onBackToLanding) {
       event.preventDefault();
       onBackToLanding();
+    }
+  }
+
+  function handleForgot(event) {
+    if (onForgotPassword) {
+      event.preventDefault();
+      onForgotPassword();
     }
   }
 
@@ -103,6 +110,16 @@ export function LoginPage({ onLogin, error, busy, onBackToLanding }) {
                 disabled={busy}
               />
             </Field>
+
+            <div className="pub-login-forgot-wrap">
+              <a
+                href="#lupa-kata-sandi"
+                onClick={handleForgot}
+                className="pub-login-forgot-link"
+              >
+                Lupa kata sandi?
+              </a>
+            </div>
 
             <Button
               type="submit"

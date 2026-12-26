@@ -144,6 +144,127 @@
   height: 40px;
 }
 
+.pub-login-forgot-wrap {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.pub-login-forgot-link {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--color-primary);
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.pub-login-forgot-link:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
+}
+
+.pub-login-status-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pub-pw-policy {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.pub-pw-strength-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+}
+
+.pub-pw-strength-label {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.pub-pw-strength-value {
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-tertiary);
+}
+
+.pub-pw-strength-value--weak {
+  color: var(--color-danger);
+}
+
+.pub-pw-strength-value--fair {
+  color: var(--color-warning);
+}
+
+.pub-pw-strength-value--strong,
+.pub-pw-strength-value--very-strong {
+  color: var(--color-success);
+}
+
+.pub-pw-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-1);
+}
+
+.pub-pw-strength-bar {
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--color-border);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.pub-pw-strength-bar--weak {
+  background-color: var(--color-danger);
+}
+
+.pub-pw-strength-bar--fair {
+  background-color: var(--color-warning);
+}
+
+.pub-pw-strength-bar--strong {
+  background-color: var(--color-info);
+}
+
+.pub-pw-strength-bar--very-strong {
+  background-color: var(--color-success);
+}
+
+.pub-pw-checklist {
+  list-style: none;
+  margin: var(--space-1) 0 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pub-pw-checklist__item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  color: var(--color-text-tertiary);
+}
+
+.pub-pw-checklist__item svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pub-pw-checklist__item.is-passed {
+  color: var(--color-success);
+}
+
 .pub-login-security-note {
   margin-top: var(--space-2);
   padding-top: var(--space-4);

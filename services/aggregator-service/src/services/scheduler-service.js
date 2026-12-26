@@ -1,4 +1,12 @@
-const { computeNextRunAt } = require("content-detection-data-access");
+/*
+ * ALUR KERJA PENJADWALAN OTOMATIS (Scheduler Service):
+ * 1. Saat server menyala, reset lock menggantung lalu jalankan pengecekan berkala (tiap 15 detik + 1 detik setelah startup).
+ * 2. Cari jadwal berstatus "active" yang nextRunAt-nya sudah jatuh tempo (termasuk catch-up jadwal yang terlewat).
+ * 3. Kunci jadwal (acquireLock) agar tidak berjalan ganda, lalu ambil daftar situs aktif sesuai kategori atau pilihan situs.
+ * 4. Pindai setiap situs satu per satu dengan scanSource = "SCHEDULED"; kegagalan 1 situs dicatat tanpa menghentikan situs lain.
+ * 5. Lepas lock (releaseLock), simpan ringkasan status (success/partial/failed), dan hitung nextRunAt berikutnya (WITA).
+ */
+const { classifySiteCategory, computeNextRunAt } = require("content-detection-data-access");
 const { classifyCrawlIssue } = require("../utils/error-classifier");
 
 function createSchedulerService({
@@ -13,6 +21,33 @@ function createSchedulerService({
   let running = false;
 
   async function executeSchedule(schedule) {
+    try {
+      return await runLockedSchedule(schedule);
+    } catch (error) {
+      logger.error?.(`[Scheduler] Eksekusi jadwal "${schedule.name}" berhenti tak terduga:`, error?.message || error);
+      try {
+        dataAccess.schedules.releaseLock(schedule.id, {
+          lastRunStatus: "failed",
+          lastRunMessage: `Eksekusi jadwal gagal: ${error?.message || "kesalahan tidak diketahui"}`,
+          nextRunAt: computeNextRunAt(
+            schedule.frequency,
+            schedule.timeOfDay,
+            schedule.dayOfWeek,
+            schedule.dayOfMonth,
+            schedule.timezone,
+            new Date(),
+            schedule.cron,
+          ),
+          lastRunAt: new Date().toISOString(),
+        });
+      } catch (releaseError) {
+        logger.error?.("[Scheduler] Gagal melepas kunci jadwal:", releaseError?.message || releaseError);
+      }
+      return { scheduleId: schedule.id, status: "failed", results: [] };
+    }
+  }
+
+  async function runLockedSchedule(schedule) {
     const acquired = dataAccess.schedules.acquireLock(schedule.id);
     if (!acquired) {
       logger.info?.(`[Scheduler] Lock not acquired for schedule "${schedule.name}" (${schedule.id}), skipping.`);
@@ -25,7 +60,10 @@ function createSchedulerService({
     let targetSites = [];
     try {
       if (schedule.targetType === "all_active") {
-        targetSites = dataAccess.sites.findAll("active");
+        const allActiveSites = dataAccess.sites.findAll("active");
+        targetSites = schedule.targetCategory
+          ? allActiveSites.filter((site) => classifySiteCategory(site) === schedule.targetCategory)
+          : allActiveSites;
       } else {
         const ids = Array.isArray(schedule.siteIds) ? schedule.siteIds : [];
         targetSites = ids
@@ -130,7 +168,7 @@ function createSchedulerService({
               startUrl: site.url,
               records: [savedRecord],
               officerEmail: schedule.recipientEmail || null,
-              notifyOnClean: false,
+              notifyOnClean: true,
               startedAt,
               completedAt: new Date().toISOString(),
             });

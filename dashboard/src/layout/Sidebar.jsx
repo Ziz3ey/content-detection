@@ -4,11 +4,14 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   FileSearch,
   Globe2,
   History,
   LayoutDashboard,
   LogOut,
+  ShieldCheck,
+  Users,
   X,
 } from "lucide-react";
 import BrandMark from "../components/BrandMark.jsx";
@@ -28,6 +31,14 @@ export const NAV_GROUPS = [
     items: [
       { id: "situs", label: "Manajemen situs", hash: "#situs", icon: Globe2 },
       { id: "jadwal", label: "Jadwal pemeriksaan", hash: "#jadwal", icon: Calendar },
+      { id: "pengecualian", label: "Pengecualian resmi", hash: "#pengecualian", icon: ShieldCheck },
+    ],
+  },
+  {
+    title: "Administrasi",
+    items: [
+      { id: "pengguna", label: "Akun & Petugas", hash: "#pengguna", icon: Users, superadminOnly: true },
+      { id: "log-aktivitas", label: "Log aktivitas", hash: "#log-aktivitas", icon: ClipboardList, superadminOnly: true },
     ],
   },
 ];
@@ -45,8 +56,11 @@ export function Sidebar({
 }) {
   const userName =
     typeof user === "object"
-      ? (user?.displayName || user?.username || user?.name || "Administrator")
+      ? (user?.displayName || user?.fullName || user?.username || user?.name || "Administrator")
       : (user || "Administrator");
+  const userRole =
+    typeof user === "object" && user?.role === "petugas" ? "petugas" : "superadmin";
+  const userRoleLabel = userRole === "superadmin" ? "Superadmin" : "Petugas";
 
   const getInitials = (name) => {
     if (!name) return "AD";
@@ -108,36 +122,41 @@ export function Sidebar({
 
       {/* 2. Navigasi Dikelompokkan */}
       <nav className="shell-sidebar__nav" aria-label="Menu navigasi">
-        {NAV_GROUPS.map((group, groupIdx) => (
-          <React.Fragment key={group.title}>
-            {groupIdx > 0 && <div className="shell-nav-divider" aria-hidden="true" />}
-            <div className="shell-nav-group">
-              <div className="shell-nav-group__label" id={`group-label-${group.title}`}>
-                {group.title}
+        {NAV_GROUPS.map((group) => ({
+          ...group,
+          visibleItems: group.items.filter((item) => !item.superadminOnly || userRole === "superadmin"),
+        }))
+          .filter((group) => group.visibleItems.length > 0)
+          .map((group, groupIdx) => (
+            <React.Fragment key={group.title}>
+              {groupIdx > 0 && <div className="shell-nav-divider" aria-hidden="true" />}
+              <div className="shell-nav-group">
+                <div className="shell-nav-group__label" id={`group-label-${group.title}`}>
+                  {group.title}
+                </div>
+                {group.visibleItems.map((item) => {
+                  const isActive = activeRoute === item.id;
+                  const IconComponent = item.icon;
+                  return (
+                    <a
+                      key={item.id}
+                      href={item.hash}
+                      className={`shell-nav-item ${isActive ? "shell-nav-item--active" : ""}`}
+                      aria-current={isActive ? "page" : undefined}
+                      aria-label={item.label}
+                      title={isEffectivelyCollapsed ? item.label : undefined}
+                      onClick={(e) => handleItemClick(e, item.id)}
+                    >
+                      <span className="shell-nav-item__icon" aria-hidden="true">
+                        <IconComponent size={18} />
+                      </span>
+                      <span className="shell-nav-item__text">{item.label}</span>
+                    </a>
+                  );
+                })}
               </div>
-              {group.items.map((item) => {
-                const isActive = activeRoute === item.id;
-                const IconComponent = item.icon;
-                return (
-                  <a
-                    key={item.id}
-                    href={item.hash}
-                    className={`shell-nav-item ${isActive ? "shell-nav-item--active" : ""}`}
-                    aria-current={isActive ? "page" : undefined}
-                    aria-label={item.label}
-                    title={isEffectivelyCollapsed ? item.label : undefined}
-                    onClick={(e) => handleItemClick(e, item.id)}
-                  >
-                    <span className="shell-nav-item__icon" aria-hidden="true">
-                      <IconComponent size={18} />
-                    </span>
-                    <span className="shell-nav-item__text">{item.label}</span>
-                  </a>
-                );
-              })}
-            </div>
-          </React.Fragment>
-        ))}
+            </React.Fragment>
+          ))}
       </nav>
 
       {/* 3. Bagian Bawah: Info Pengguna & Kontrol */}
@@ -149,7 +168,7 @@ export function Sidebar({
           {!isEffectivelyCollapsed && (
             <div className="shell-user-info">
               <span className="shell-user-info__name">{userName}</span>
-              <span className="shell-user-info__role">Administrator</span>
+              <span className="shell-user-info__role">{userRoleLabel}</span>
             </div>
           )}
         </div>

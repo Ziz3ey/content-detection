@@ -7,7 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"evaluation/tests/**/*.test.js\" \"packages/**/tests/**/*.test.js\" \"services/**/tests/**/*.test.js\"",
+    "test:dashboard": "npm --prefix dashboard test",
     "test:email": "node scripts/test-email-notification.js",
     "test:email:mock": "node scripts/test-email-notification.js --mock",
     "dev:all": "powershell -File scripts/dev-all.ps1",

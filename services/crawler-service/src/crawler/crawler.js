@@ -1,3 +1,12 @@
+/*
+ * ALUR KERJA PERAYAPAN (Crawler Service):
+ * 1. Validasi konfigurasi crawl (startUrl, allowedHosts, maxDepth, maxPages, delay, timeout).
+ * 2. Periksa aturan robots.txt dan proteksi SSRF agar hanya domain yang diizinkan yang diakses.
+ * 3. Ambil halaman: cek Save Page lokal (mirror-html) terlebih dahulu jika aktif, atau lakukan HTTP fetch langsung dengan retry & rate limit.
+ * 4. Deteksi blokir WAF/Cloudflare, status HTTP error, dan masalah sertifikat SSL.
+ * 5. Parse HTML untuk mengekstrak judul, teks bersih, dan daftar tautan internal/eksternal.
+ * 6. Masukkan tautan internal yang belum dikunjungi ke antrean sesuai batas maxDepth & maxPages.
+ */
 const path = require("node:path");
 const {
   CRAWLER_USER_AGENT,
@@ -32,6 +41,12 @@ const {
   isSslErrorCode,
   mapSslAuthError,
 } = require("../fetcher/ssl-inspector");
+const { DEFAULT_MIRROR_HTML_DIR } = require("../mirror-server/mirror-fs");
+const {
+  hasSavedMirrorRoute,
+  isSumbawaKabHostname,
+  readLocalSavedMirrorResponse,
+} = require("../mirror-server/saved-mirror-fetcher");
 
 function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -309,6 +324,16 @@ async function crawlWithSummary(config, dependencies = {}) {
   const crawlerConfig = validateCrawlerConfig(config);
   const logger = dependencies.logger || console;
   const fetchImpl = dependencies.fetchImpl || globalThis.fetch;
+  const envMirrorFlag =
+    dependencies.environment?.USE_LOCAL_SAVED_MIRROR ??
+    process.env.USE_LOCAL_SAVED_MIRROR;
+  const useLocalSavedMirror =
+    dependencies.useLocalSavedMirror === true
+      ? true
+      : dependencies.useLocalSavedMirror === false
+        ? false
+        : !dependencies.fetchImpl && envMirrorFlag !== "false";
+  const mirrorHtmlDir = dependencies.mirrorHtmlDir || DEFAULT_MIRROR_HTML_DIR;
   const now = dependencies.now || Date.now;
   const sleep = dependencies.sleep || wait;
   const random = dependencies.random || Math.random;
@@ -427,6 +452,32 @@ async function crawlWithSummary(config, dependencies = {}) {
   }
 
   async function fetchWithRetry(requestUrl, fetchOptions = {}) {
+    if (useLocalSavedMirror) {
+      const normalizedReqUrl = normalizeUrl(requestUrl);
+      if (!isAllowedUrl(normalizedReqUrl, crawlerConfig.allowedHosts)) {
+        throw new CrawlerError(
+          "HOST_NOT_ALLOWED",
+          "Request host is not in allowedHosts.",
+        );
+      }
+      const localResponse = readLocalSavedMirrorResponse(
+        normalizedReqUrl,
+        mirrorHtmlDir,
+      );
+      if (localResponse) {
+        if (
+          localResponse.ok &&
+          localResponse.savedPageFile &&
+          !normalizedReqUrl.endsWith("/robots.txt")
+        ) {
+          logger.info?.(
+            `Membaca Save Page lokal (${localResponse.savedPageFile}) untuk ${sanitizeUrlForLog(normalizedReqUrl)}`,
+          );
+        }
+        return localResponse;
+      }
+    }
+
     let lastError = null;
     let lastResponse = null;
 
@@ -1208,6 +1259,17 @@ async function crawlWithSummary(config, dependencies = {}) {
         continue;
       }
 
+      // Pada mode Save Page lokal, hanya antrekan sub-halaman yang benar-benar tersimpan
+      // di mirror-html agar tidak memunculkan error 404 palsu untuk tautan yang belum disimpan.
+      // Seluruh tautan tetap dipertahankan di pageLinks untuk dianalisis Link Detection Service.
+      if (
+        response.crawlSource === "local_saved_page" &&
+        isSumbawaKabHostname(parsedLink.hostname) &&
+        !hasSavedMirrorRoute(link, mirrorHtmlDir)
+      ) {
+        continue;
+      }
+
       const nextDepth = current.depth + 1;
       if (
         current.depth < crawlerConfig.maxDepth &&
@@ -1269,6 +1331,8 @@ async function crawlWithSummary(config, dependencies = {}) {
           ? { redirectTrail: response.redirectTrail }
           : {}),
         ...(response.sslWarning ? { sslWarning: response.sslWarning } : {}),
+        ...(response.crawlSource ? { crawlSource: response.crawlSource } : {}),
+        ...(response.savedPageFile ? { savedPageFile: response.savedPageFile } : {}),
         ...(detection ? { detection } : {}),
       };
       results.push(pageResult);

@@ -214,10 +214,11 @@ test("API membutuhkan sesi Admin dan cookie sesi tidak dapat dibaca JavaScript",
   sessionCookie = cookie.split(";")[0];
 
   const session = await fetchWithSession("/api/v1/auth/session");
-  assert.deepEqual((await session.json()).data, {
-    authenticated: true,
-    username: "test-admin",
-  });
+  const sessionData = (await session.json()).data;
+  assert.equal(sessionData.authenticated, true);
+  assert.equal(sessionData.username, "test-admin");
+  assert.equal(sessionData.role, "superadmin");
+  assert.equal(typeof sessionData.fullName, "string");
 
   const logout = await fetchWithSession("/api/v1/auth/logout", {
     method: "POST",

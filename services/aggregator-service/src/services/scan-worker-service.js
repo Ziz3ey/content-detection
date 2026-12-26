@@ -120,7 +120,7 @@ function createScanWorkerService({
   /**
    * Menjalankan pemindaian single URL secara asinkron di latar belakang.
    */
-  async function dispatchSingleScan({ input, officerEmail }) {
+  async function dispatchSingleScan({ input, officerEmail, initiatedBy = null }) {
     const jobId = `job-${randomUUID().substring(0, 12)}`;
     const startUrl = input.crawler.startUrl;
     const startedAt = new Date().toISOString();
@@ -163,6 +163,7 @@ function createScanWorkerService({
           {
             ...input,
             officerEmail,
+            initiatedBy: initiatedBy || input.initiatedBy || null,
             startedAt,
           },
           { onProgress },
@@ -224,7 +225,7 @@ function createScanWorkerService({
   /**
    * Menjalankan pemindaian beberapa situs terdaftar secara asinkron di latar belakang.
    */
-  async function dispatchBatchScan({ siteIds, maxDepth, maxPages, officerEmail }) {
+  async function dispatchBatchScan({ siteIds, maxDepth, maxPages, officerEmail, initiatedBy = null }) {
     const jobId = `job-batch-${randomUUID().substring(0, 12)}`;
     const startedAt = new Date().toISOString();
 
@@ -281,6 +282,7 @@ function createScanWorkerService({
           },
           baselinesByUrl,
           officerEmail,
+          initiatedBy,
           startedAt,
         };
 

@@ -288,7 +288,7 @@ test("allows the configured dashboard origin and preflights JSON API requests", 
   );
   assert.equal(
     preflight.headers.get("access-control-allow-methods"),
-    "GET, POST, DELETE, OPTIONS",
+    "GET, POST, PUT, DELETE, OPTIONS",
   );
   assert.equal(
     preflight.headers.get("access-control-allow-headers"),

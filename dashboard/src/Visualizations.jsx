@@ -71,11 +71,11 @@ export function BarChart({
   const paddingLeft = 32;
   const paddingRight = 12;
   const paddingTop = 24;
-  const paddingBottom = 28;
+  const paddingBottom = 42;
   const plotWidth = width - paddingLeft - paddingRight;
   const plotHeight = height - paddingTop - paddingBottom;
   const slotWidth = data.length > 0 ? plotWidth / data.length : plotWidth;
-  const barWidth = Math.min(32, Math.max(16, slotWidth * 0.52));
+  const barWidth = Math.min(34, Math.max(12, slotWidth * 0.56));
 
   // Integer Y-axis ticks
   const midTick = Math.ceil(max / 2);
@@ -84,18 +84,20 @@ export function BarChart({
   return (
     <div ref={containerRef} className="ov-chart-container">
       {/* Visually hidden accessible data table */}
-      <table className="sr-only" aria-label="Aktivitas pemindaian, 7 hari terakhir">
-        <caption>Aktivitas pemindaian, 7 hari terakhir</caption>
+      <table className="sr-only" aria-label={`Aktivitas pemindaian, ${data.length || 7} hari terakhir`}>
+        <caption>{`Aktivitas pemindaian, ${data.length || 7} hari terakhir`}</caption>
         <thead>
           <tr>
             <th scope="col">Hari</th>
+            <th scope="col">Tanggal</th>
             <th scope="col">Jumlah Pemindaian</th>
           </tr>
         </thead>
         <tbody>
           {data.map((item, idx) => (
-            <tr key={item.label || idx}>
-              <td>{item.label}</td>
+            <tr key={item.date || item.label || idx}>
+              <td>{item.fullDay || item.label}</td>
+              <td>{item.shortDate || item.date || "-"}</td>
               <td>{item.value || 0}</td>
             </tr>
           ))}
@@ -140,42 +142,29 @@ export function BarChart({
           );
         })}
 
-        {/* Empty state centered text if no activity */}
-        {!hasValues && (
-          <text
-            x={width / 2}
-            y={paddingTop + plotHeight / 2 + 4}
-            textAnchor="middle"
-            fontSize={12}
-            fill="var(--color-text-tertiary)"
-            className="ov-chart-empty-text"
-          >
-            Belum ada pemindaian dalam 7 hari terakhir.
-          </text>
-        )}
-
-        {/* Bars and labels */}
+        {/* Bars and labels — setiap hari selalu terisi kolom track + nilai eksplisit (termasuk 0) agar tidak bolong */}
         {data.map((item, index) => {
           const val = item.value || 0;
-          const barHeight = val > 0 ? Math.max(6, (val / max) * plotHeight) : 2;
+          const barHeight = val > 0 ? Math.max(8, (val / max) * plotHeight) : 4;
           const x = paddingLeft + index * slotWidth + (slotWidth - barWidth) / 2;
           const y = paddingTop + plotHeight - barHeight;
           const centerX = x + barWidth / 2;
           const isHovered = hoveredIndex === index;
-          const isToday = index === data.length - 1;
+          const isToday = item.isToday ?? index === data.length - 1;
+          const showCompact = data.length > 10;
 
           const barFill = val > 0
             ? isToday
               ? "var(--color-primary-hover)"
               : "var(--color-primary)"
-            : "var(--color-border)";
+            : "#cbd5e1";
 
           return (
             <g
-              key={item.label || index}
+              key={item.date || item.label || index}
               tabIndex={0}
               role="img"
-              aria-label={`${item.label}: ${val} pemindaian`}
+              aria-label={`${item.fullDay || item.label}${item.shortDate ? ` (${item.shortDate})` : ""}: ${val} pemindaian`}
               className={`ov-bar-group ${isHovered ? "is-hovered" : ""}`}
               onMouseEnter={() => setHoveredIndex(index)}
               onMouseLeave={() => setHoveredIndex(null)}
@@ -192,27 +181,45 @@ export function BarChart({
                 fill="transparent"
               />
 
+              {/* Subtle full-height track background so every day slot is visibly present (tidak bolong) */}
+              <rect
+                x={x}
+                y={paddingTop}
+                width={barWidth}
+                height={plotHeight}
+                rx={3}
+                fill={isHovered ? "rgba(37, 99, 235, 0.08)" : "rgba(148, 163, 184, 0.12)"}
+                stroke={val === 0 ? "rgba(148, 163, 184, 0.28)" : "none"}
+                strokeDasharray={val === 0 ? "2,2" : undefined}
+              />
+
               {/* Bar Rect with top rounded corners rx="3" */}
               <rect
                 x={x}
                 y={y}
                 width={barWidth}
                 height={barHeight}
-                rx={val > 0 ? 3 : 1}
+                rx={val > 0 ? 3 : 2}
                 className="ov-bar-rect"
                 fill={barFill}
               />
 
-              {/* Top value */}
-              {val > 0 && (
+              {/* Top value — tampilkan angka eksplisit termasuk 0 agar tidak terlihat kosong/bolong */}
+              {(!showCompact || isHovered || val > 0) && (
                 <text
                   x={centerX}
-                  y={y - 7}
+                  y={y - 6}
                   textAnchor="middle"
                   className="ov-bar-value"
-                  fontSize={12}
-                  fontWeight={isHovered ? "700" : "600"}
-                  fill={isHovered ? "var(--color-primary-hover)" : "var(--color-text)"}
+                  fontSize={showCompact ? 10 : 11}
+                  fontWeight={val > 0 ? (isHovered ? "700" : "600") : "500"}
+                  fill={
+                    isHovered
+                      ? "var(--color-primary-hover)"
+                      : val > 0
+                        ? "var(--color-text)"
+                        : "var(--color-text-tertiary)"
+                  }
                   fontFamily="var(--font-mono)"
                 >
                   {val}
@@ -222,10 +229,10 @@ export function BarChart({
               {/* X axis Day label */}
               <text
                 x={centerX}
-                y={paddingTop + plotHeight + 18}
+                y={paddingTop + plotHeight + 16}
                 textAnchor="middle"
                 className="ov-bar-label"
-                fontSize={12}
+                fontSize={showCompact ? 10 : 12}
                 fontWeight={isHovered || isToday ? "600" : "500"}
                 fill={
                   isHovered
@@ -237,27 +244,44 @@ export function BarChart({
               >
                 {item.label}
               </text>
+
+              {/* X axis Date label */}
+              {item.shortDate && (!showCompact || index % 2 === 0 || isToday) && (
+                <text
+                  x={centerX}
+                  y={paddingTop + plotHeight + 30}
+                  textAnchor="middle"
+                  fontSize={showCompact ? 9 : 10}
+                  fill="var(--color-text-tertiary)"
+                  fontFamily="var(--font-mono)"
+                >
+                  {item.shortDate}
+                </text>
+              )}
             </g>
           );
         })}
       </svg>
 
-      {/* Tooltip / hint */}
-      <div className="ov-chart-footer-hint" aria-live="polite">
-        {!hasValues ? (
+      {/* Tooltip hanya tampil saat kursor diarahkan ke batang */}
+      {hoveredIndex !== null && data[hoveredIndex] && (
+        <div className="ov-chart-footer-hint" aria-live="polite">
           <span className="ov-hint-text">
-            <Info size={13} aria-hidden="true" /> Belum ada pemindaian dalam 7 hari terakhir.
+            <strong>
+              {data[hoveredIndex].fullDay || data[hoveredIndex].label}
+              {data[hoveredIndex].shortDate ? ` (${data[hoveredIndex].shortDate})` : ""}
+            </strong>
+            :{" "}
+            {(data[hoveredIndex].value || 0) === 0
+              ? "0 pemindaian (belum ada proses crawling hari ini)"
+              : `${data[hoveredIndex].value} pemindaian${
+                  typeof data[hoveredIndex].indicated === "number"
+                    ? ` · ${data[hoveredIndex].indicated} terindikasi · ${data[hoveredIndex].clean || 0} bersih · ${data[hoveredIndex].failed || 0} gagal`
+                    : ""
+                }`}
           </span>
-        ) : hoveredIndex !== null && data[hoveredIndex] ? (
-          <span className="ov-hint-text">
-            <strong>{data[hoveredIndex].label}</strong>: {data[hoveredIndex].value || 0} pemindaian
-          </span>
-        ) : (
-          <span className="ov-hint-text">
-            Arahkan kursor atau fokus pada diagram untuk melihat rincian pemindaian.
-          </span>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

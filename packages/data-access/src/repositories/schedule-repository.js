@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { TARGET_CATEGORIES } = require("../utils/site-category");
 
 const FREQUENCIES = new Set(["daily", "weekly", "monthly"]);
 const TARGET_TYPES = new Set(["all_active", "custom"]);
@@ -196,6 +197,27 @@ function normalizeRecipientEmail(value) {
   return trimmed;
 }
 
+function normalizeTargetCategory(value) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  if (typeof value !== "string") {
+    throw new ScheduleDataValidationError(
+      "targetCategory must be 'sumbawakab', 'external', 'local', or null.",
+    );
+  }
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed || trimmed === "all") {
+    return null;
+  }
+  if (!TARGET_CATEGORIES.has(trimmed)) {
+    throw new ScheduleDataValidationError(
+      "targetCategory must be 'sumbawakab', 'external', 'local', or null.",
+    );
+  }
+  return trimmed;
+}
+
 function computeNextRunAt(
   frequency,
   timeOfDay = "02:00",
@@ -284,6 +306,8 @@ function normalizeSchedule(schedule) {
   }
 
   const targetType = TARGET_TYPES.has(schedule.targetType) ? schedule.targetType : "all_active";
+  const targetCategory =
+    targetType === "all_active" ? normalizeTargetCategory(schedule.targetCategory) : null;
 
   let siteIds = null;
   if (targetType === "custom") {
@@ -340,6 +364,7 @@ function normalizeSchedule(schedule) {
     id,
     name,
     targetType,
+    targetCategory,
     siteIds,
     frequency,
     timeOfDay,
@@ -374,6 +399,7 @@ function mapRow(row) {
     id: row.id,
     name: row.name,
     targetType: row.target_type,
+    targetCategory: row.target_category || null,
     siteIds: parsedSiteIds,
     frequency: row.frequency,
     timeOfDay: row.time_of_day,
@@ -398,12 +424,12 @@ class ScheduleRepository {
     this.database = database;
     this.insertStatement = database.prepare(`
       INSERT INTO schedules (
-        id, name, target_type, site_ids, frequency, time_of_day,
+        id, name, target_type, target_category, site_ids, frequency, time_of_day,
         day_of_week, day_of_month, timezone, cron, recipient_email,
         status, is_running, last_run_at, last_run_status, last_run_message,
         next_run_at, created_at, updated_at
       ) VALUES (
-        @id, @name, @targetType, @siteIds, @frequency, @timeOfDay,
+        @id, @name, @targetType, @targetCategory, @siteIds, @frequency, @timeOfDay,
         @dayOfWeek, @dayOfMonth, @timezone, @cron, @recipientEmail,
         @status, @isRunning, @lastRunAt, @lastRunStatus, @lastRunMessage,
         @nextRunAt, @createdAt, @updatedAt
@@ -414,6 +440,7 @@ class ScheduleRepository {
       UPDATE schedules
       SET name = @name,
           target_type = @targetType,
+          target_category = @targetCategory,
           site_ids = @siteIds,
           frequency = @frequency,
           time_of_day = @timeOfDay,

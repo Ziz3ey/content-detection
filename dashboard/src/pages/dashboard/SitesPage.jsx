@@ -1,5 +1,15 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FileUp, Globe2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  Building2,
+  FileUp,
+  FlaskConical,
+  Globe2,
+  Layers,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { validateTargetUrl } from "../../api.js";
 import {
   Alert,
@@ -19,9 +29,17 @@ import {
   StatusBadge,
   TableEmpty,
   TableSkeleton,
+  Tabs,
   Textarea,
 } from "../../components/index.js";
 import { hostLabel } from "./scanHelpers.js";
+import {
+  SITE_CATEGORY_IDS,
+  SITE_CATEGORY_META,
+  classifySiteCategory,
+  countSitesByCategory,
+  formatSiteDisplayAddress,
+} from "./siteCategories.js";
 
 const ONE_MB = 1024 * 1024;
 
@@ -100,6 +118,16 @@ function SiteFormModal({ open, editingSite, onClose, onSave, busy, error }) {
   const [fileWarning, setFileWarning] = useState("");
   const [fileName, setFileName] = useState("");
   const fileRef = useRef(null);
+
+  const detectedCategory = useMemo(() => {
+    if (!url.trim()) return null;
+    try {
+      const normalized = validateTargetUrl(url);
+      return classifySiteCategory(normalized);
+    } catch {
+      return null;
+    }
+  }, [url]);
 
   const handleFileChange = async (event) => {
     const file = event.target.files?.[0];
@@ -209,6 +237,15 @@ function SiteFormModal({ open, editingSite, onClose, onSave, busy, error }) {
           />
         </Field>
 
+        {detectedCategory && (
+          <div className="st-category-preview">
+            <span className="st-category-preview__label">Kategori otomatis:</span>
+            <Badge tone={SITE_CATEGORY_META[detectedCategory].badgeTone}>
+              {SITE_CATEGORY_META[detectedCategory].label}
+            </Badge>
+          </div>
+        )}
+
         <div className="st-modal-grid-2">
           <Field id="site-status-select" label="Status situs">
             <Select
@@ -304,6 +341,7 @@ export function SitesPage({
   onDeleteSite,
   containerWidth,
 }) {
+  const [categoryFilter, setCategoryFilter] = useState(SITE_CATEGORY_IDS.SUMBAWAKAB);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
@@ -319,27 +357,84 @@ export function SitesPage({
   const mainCardRef = useRef(null);
   const containerMode = useContainerMode(mainCardRef, containerWidth);
 
+  const categoryCounts = useMemo(() => countSitesByCategory(sites), [sites]);
+
+  const categoryTabItems = useMemo(
+    () => [
+      {
+        id: SITE_CATEGORY_IDS.SUMBAWAKAB,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.SUMBAWAKAB].label,
+        icon: Building2,
+        count: categoryCounts[SITE_CATEGORY_IDS.SUMBAWAKAB],
+      },
+      {
+        id: SITE_CATEGORY_IDS.EXTERNAL,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.EXTERNAL].label,
+        icon: Globe2,
+        count: categoryCounts[SITE_CATEGORY_IDS.EXTERNAL],
+      },
+      {
+        id: SITE_CATEGORY_IDS.LOCAL,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.LOCAL].label,
+        icon: FlaskConical,
+        count: categoryCounts[SITE_CATEGORY_IDS.LOCAL],
+      },
+      {
+        id: SITE_CATEGORY_IDS.ALL,
+        label: SITE_CATEGORY_META[SITE_CATEGORY_IDS.ALL].label,
+        icon: Layers,
+        count: categoryCounts[SITE_CATEGORY_IDS.ALL],
+      },
+    ],
+    [categoryCounts],
+  );
+
+  const activeCategoryMeta =
+    SITE_CATEGORY_META[categoryFilter] || SITE_CATEGORY_META[SITE_CATEGORY_IDS.SUMBAWAKAB];
+
+  const categorySites = useMemo(() => {
+    if (categoryFilter === SITE_CATEGORY_IDS.ALL) {
+      return sites.filter(Boolean);
+    }
+    return sites.filter((site) => site && classifySiteCategory(site) === categoryFilter);
+  }, [sites, categoryFilter]);
+
   const activeCount = useMemo(
-    () => sites.filter((s) => s?.status === "active").length,
-    [sites],
+    () => categorySites.filter((s) => s?.status === "active").length,
+    [categorySites],
   );
   const inactiveCount = useMemo(
-    () => sites.filter((s) => s?.status === "inactive").length,
-    [sites],
+    () => categorySites.filter((s) => s?.status === "inactive").length,
+    [categorySites],
   );
 
   const filteredSites = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return sites.filter((site) => {
+    return categorySites.filter((site) => {
       if (!site) return false;
       const matchesSearch =
         !q ||
         (site.name && site.name.toLowerCase().includes(q)) ||
-        (site.url && site.url.toLowerCase().includes(q));
+        (site.url && site.url.toLowerCase().includes(q)) ||
+        (site.allowedHost && site.allowedHost.toLowerCase().includes(q));
       const matchesStatus = statusFilter === "all" || site.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [sites, searchQuery, statusFilter]);
+  }, [categorySites, searchQuery, statusFilter]);
+
+  const otherCategoryMatchesCount = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q || categoryFilter === SITE_CATEGORY_IDS.ALL) return 0;
+    return sites.filter((site) => {
+      if (!site || classifySiteCategory(site) === categoryFilter) return false;
+      const matchesSearch =
+        (site.name && site.name.toLowerCase().includes(q)) ||
+        (site.url && site.url.toLowerCase().includes(q)) ||
+        (site.allowedHost && site.allowedHost.toLowerCase().includes(q));
+      const matchesStatus = statusFilter === "all" || site.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    }).length;
+  }, [sites, searchQuery, statusFilter, categoryFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredSites.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -360,6 +455,11 @@ export function SitesPage({
     setModalOpen(true);
   };
 
+  const handleCategoryChange = (nextCategory) => {
+    setCategoryFilter(nextCategory);
+    setPage(1);
+  };
+
   const handleSaveSite = async (payload) => {
     setModalBusy(true);
     setModalError("");
@@ -368,6 +468,11 @@ export function SitesPage({
         await onUpdateSite(editingSite.id, payload);
       } else {
         await onCreateSite(payload);
+      }
+      const savedCategory = classifySiteCategory(payload.url);
+      if (categoryFilter !== SITE_CATEGORY_IDS.ALL && categoryFilter !== savedCategory) {
+        setCategoryFilter(savedCategory);
+        setPage(1);
       }
       setModalOpen(false);
       setEditingSite(null);
@@ -415,7 +520,7 @@ export function SitesPage({
     <section className="st-page" id="situs" aria-label="Manajemen situs">
       <PageHeader
         title="Manajemen situs"
-        description="Kelola daftar situs web Pemerintah Kabupaten Sumbawa beserta parameter perayapan dan baseline."
+        description="Kelola daftar situs web yang dipantau, dipisahkan antara Pemkab Sumbawa, situs di luar domain, dan web uji lokal."
         action={
           <div className="st-header-actions">
             <Button
@@ -458,190 +563,264 @@ export function SitesPage({
 
       <div ref={mainCardRef} className="st-main-card-wrap" data-container-mode={containerMode}>
         <div className="st-main-card">
-          <div className="st-toolbar">
-            <div className="st-search-box">
-              <Input
-                type="search"
-                icon={Search}
-                placeholder="Cari nama instansi atau URL..."
-                aria-label="Cari situs"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
+          <div className="st-category-header">
+            <Tabs
+              aria-label="Kategori situs"
+              items={categoryTabItems}
+              activeId={categoryFilter}
+              onChange={handleCategoryChange}
+              className="st-category-tabs"
+            />
+            <div className="st-category-context">
+              <span className="st-category-desc">{activeCategoryMeta.description}</span>
+              {categoryFilter === SITE_CATEGORY_IDS.ALL && sites.length > 0 && (
+                <span className="st-category-breakdown">
+                  {categoryCounts[SITE_CATEGORY_IDS.SUMBAWAKAB]} Pemkab Sumbawa &middot;{" "}
+                  {categoryCounts[SITE_CATEGORY_IDS.EXTERNAL]} Situs di Luar &middot;{" "}
+                  {categoryCounts[SITE_CATEGORY_IDS.LOCAL]} Web Uji Lokal
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div
+            role="tabpanel"
+            id={`panel-${categoryFilter}`}
+            aria-labelledby={`tab-${categoryFilter}`}
+            className="st-category-panel"
+          >
+            <div className="st-toolbar">
+              <div className="st-search-box">
+                <Input
+                  type="search"
+                  icon={Search}
+                  placeholder="Cari nama instansi atau URL..."
+                  aria-label="Cari situs"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+
+              <SegmentedControl
+                size="sm"
+                aria-label="Filter status situs"
+                value={statusFilter}
+                onChange={(val) => {
+                  setStatusFilter(val);
                   setPage(1);
                 }}
+                items={[
+                  {
+                    value: "all",
+                    label: (
+                      <span className="st-seg-label">
+                        Semua <span className="st-seg-count">({categorySites.length})</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    value: "active",
+                    label: (
+                      <span className="st-seg-label">
+                        Aktif <span className="st-seg-count">({activeCount})</span>
+                      </span>
+                    ),
+                  },
+                  {
+                    value: "inactive",
+                    label: (
+                      <span className="st-seg-label">
+                        Nonaktif <span className="st-seg-count">({inactiveCount})</span>
+                      </span>
+                    ),
+                  },
+                ]}
               />
             </div>
 
-            <SegmentedControl
-              size="sm"
-              aria-label="Filter status situs"
-              value={statusFilter}
-              onChange={(val) => {
-                setStatusFilter(val);
-                setPage(1);
-              }}
-              items={[
-                {
-                  value: "all",
-                  label: (
-                    <span className="st-seg-label">
-                      Semua <span className="st-seg-count">({sites.length})</span>
-                    </span>
-                  ),
-                },
-                {
-                  value: "active",
-                  label: (
-                    <span className="st-seg-label">
-                      Aktif <span className="st-seg-count">({activeCount})</span>
-                    </span>
-                  ),
-                },
-                {
-                  value: "inactive",
-                  label: (
-                    <span className="st-seg-label">
-                      Nonaktif <span className="st-seg-count">({inactiveCount})</span>
-                    </span>
-                  ),
-                },
-              ]}
-            />
-          </div>
+            <div className="st-table-wrap">
+              <table className="st-table" aria-label="Tabel daftar situs pemantauan">
+                <thead>
+                  <tr>
+                    <th className="st-col-site">Situs</th>
+                    <th className="st-col-params">Parameter</th>
+                    <th className="st-col-baseline">Baseline</th>
+                    <th className="st-col-status">Status</th>
+                    <th className="st-col-actions">Aksi</th>
+                  </tr>
+                </thead>
 
-          <div className="st-table-wrap">
-            <table className="st-table" aria-label="Tabel daftar situs pemantauan">
-              <thead>
-                <tr>
-                  <th className="st-col-site">Situs</th>
-                  <th className="st-col-params">Parameter</th>
-                  <th className="st-col-baseline">Baseline</th>
-                  <th className="st-col-status">Status</th>
-                  <th className="st-col-actions">Aksi</th>
-                </tr>
-              </thead>
-
-              {loading && sites.length === 0 ? (
-                <TableSkeleton rows={5} cols={5} />
-              ) : (
-                <tbody>
-                  {filteredSites.length === 0 ? (
-                    <TableEmpty
-                      icon={Globe2}
-                      colSpan={5}
-                      title={
-                        sites.length === 0
-                          ? "Belum ada situs terdaftar"
-                          : "Tidak ada situs yang cocok dengan filter"
-                      }
-                      description={
-                        sites.length === 0
-                          ? "Tambahkan situs instansi untuk mulai dipantau secara berkala."
-                          : "Ubah kata kunci pencarian atau filter status."
-                      }
-                      action={
-                        sites.length === 0 ? (
-                          <Button variant="primary" size="sm" onClick={handleOpenAdd}>
-                            Tambah situs
-                          </Button>
-                        ) : (
-                          <Button variant="secondary" size="sm" onClick={handleResetFilters}>
-                            Atur ulang
-                          </Button>
-                        )
-                      }
-                    />
-                  ) : (
-                    paginatedSites.map((site) => {
-                      const hasBaseline = Boolean(site.baselineHtml);
-                      const isActive = site.status === "active";
-                      const host = site.allowedHost || hostLabel(site.url);
-                      const paramText = `Kedalaman ${site.maxDepth ?? 1} · Maks. ${site.maxPages ?? 20} halaman`;
-                      const isBusy = actionInProgressId === site.id;
-
-                      return (
-                        <tr key={site.id} className="st-table-row">
-                          <td className="st-col-site">
-                            <div className="st-site-cell">
-                              <span className="st-site-name" title={site.name}>
-                                {site.name}
-                              </span>
-                              <span className="st-site-host" title={site.url}>
-                                {host}
-                              </span>
-                              {containerMode !== "desktop" && (
-                                <span className="st-inline-meta">
-                                  {paramText} &bull; Baseline: {hasBaseline ? "Tersedia" : "Belum ada"}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="st-col-params">
-                            <span className="st-params-text">{paramText}</span>
-                          </td>
-
-                          <td className="st-col-baseline">
-                            <Badge tone={hasBaseline ? "success" : "neutral"}>
-                              {hasBaseline ? "Tersedia" : "Belum ada"}
-                            </Badge>
-                          </td>
-
-                          <td className="st-col-status">
-                            <StatusBadge status={isActive ? "active" : "inactive"} />
-                          </td>
-
-                          <td className="st-col-actions">
-                            <div className="st-actions-cell">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={isBusy}
-                                onClick={() => handleOpenEdit(site)}
-                              >
-                                Ubah
+                {loading && sites.length === 0 ? (
+                  <TableSkeleton rows={5} cols={5} />
+                ) : (
+                  <tbody>
+                    {filteredSites.length === 0 ? (
+                      <TableEmpty
+                        icon={Globe2}
+                        colSpan={5}
+                        title={
+                          sites.length === 0
+                            ? "Belum ada situs terdaftar"
+                            : categorySites.length === 0
+                              ? `Belum ada situs pada kategori ${activeCategoryMeta.label}`
+                              : otherCategoryMatchesCount > 0
+                                ? `Tidak ada situs yang cocok pada ${activeCategoryMeta.label}`
+                                : "Tidak ada situs yang cocok dengan filter"
+                        }
+                        description={
+                          sites.length === 0
+                            ? "Tambahkan situs instansi untuk mulai dipantau secara berkala."
+                            : categorySites.length === 0
+                              ? `${activeCategoryMeta.description} Tambahkan situs baru atau pilih kategori lainnya.`
+                              : otherCategoryMatchesCount > 0
+                                ? `Ditemukan ${otherCategoryMatchesCount} situs yang cocok pada kategori lain.`
+                                : "Ubah kata kunci pencarian atau filter status."
+                        }
+                        action={
+                          sites.length === 0 ? (
+                            <Button variant="primary" size="sm" onClick={handleOpenAdd}>
+                              Tambah situs
+                            </Button>
+                          ) : categorySites.length === 0 ? (
+                            <div className="st-empty-actions">
+                              <Button variant="primary" size="sm" onClick={handleOpenAdd}>
+                                Tambah situs
                               </Button>
-                              <Menu label={`Menu tindakan untuk ${site.name}`}>
-                                <MenuItem
-                                  disabled={isBusy}
-                                  onSelect={() => handleToggleStatus(site)}
-                                >
-                                  {isActive ? "Nonaktifkan" : "Aktifkan"}
-                                </MenuItem>
-                                <MenuDivider />
-                                <MenuItem
-                                  danger
-                                  icon={Trash2}
-                                  disabled={isBusy}
-                                  onSelect={() => setSiteToDelete(site)}
-                                >
-                                  Hapus situs
-                                </MenuItem>
-                              </Menu>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleCategoryChange(SITE_CATEGORY_IDS.ALL)}
+                              >
+                                Lihat semua situs
+                              </Button>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              )}
-            </table>
-          </div>
+                          ) : otherCategoryMatchesCount > 0 ? (
+                            <div className="st-empty-actions">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => handleCategoryChange(SITE_CATEGORY_IDS.ALL)}
+                              >
+                                Lihat di Semua ({otherCategoryMatchesCount})
+                              </Button>
+                              <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+                                Atur ulang
+                              </Button>
+                            </div>
+                          ) : (
+                            <Button variant="secondary" size="sm" onClick={handleResetFilters}>
+                              Atur ulang
+                            </Button>
+                          )
+                        }
+                      />
+                    ) : (
+                      paginatedSites.map((site) => {
+                        const hasBaseline = Boolean(site.baselineHtml);
+                        const isActive = site.status === "active";
+                        const siteCategory = classifySiteCategory(site);
+                        const siteCategoryMeta = SITE_CATEGORY_META[siteCategory];
+                        const displayAddress =
+                          formatSiteDisplayAddress(site) || site.allowedHost || hostLabel(site.url);
+                        const paramText = `Kedalaman ${site.maxDepth ?? 1} · Maks. ${site.maxPages ?? 20} halaman`;
+                        const isBusy = actionInProgressId === site.id;
 
-          {filteredSites.length > 0 && (
-            <Pagination
-              page={currentPage}
-              pageSize={pageSize}
-              total={filteredSites.length}
-              pageSizeOptions={[10, 25, 50]}
-              onChange={({ page: nextPage, pageSize: nextSize }) => {
-                setPage(nextPage);
-                setPageSize(nextSize);
-              }}
-            />
-          )}
+                        return (
+                          <tr key={site.id} className="st-table-row">
+                            <td className="st-col-site">
+                              <div className="st-site-cell">
+                                <div className="st-site-title-row">
+                                  <span className="st-site-name" title={site.name}>
+                                    {site.name}
+                                  </span>
+                                  {categoryFilter === SITE_CATEGORY_IDS.ALL && (
+                                    <Badge
+                                      tone={siteCategoryMeta.badgeTone}
+                                      className="st-site-category-badge"
+                                    >
+                                      {siteCategoryMeta.shortLabel}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <span className="st-site-host" title={site.url}>
+                                  {displayAddress}
+                                </span>
+                                {containerMode !== "desktop" && (
+                                  <span className="st-inline-meta">
+                                    {paramText} &bull; Baseline: {hasBaseline ? "Tersedia" : "Belum ada"}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="st-col-params">
+                              <span className="st-params-text">{paramText}</span>
+                            </td>
+
+                            <td className="st-col-baseline">
+                              <Badge tone={hasBaseline ? "success" : "neutral"}>
+                                {hasBaseline ? "Tersedia" : "Belum ada"}
+                              </Badge>
+                            </td>
+
+                            <td className="st-col-status">
+                              <StatusBadge status={isActive ? "active" : "inactive"} />
+                            </td>
+
+                            <td className="st-col-actions">
+                              <div className="st-actions-cell">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isBusy}
+                                  onClick={() => handleOpenEdit(site)}
+                                >
+                                  Ubah
+                                </Button>
+                                <Menu label={`Menu tindakan untuk ${site.name}`}>
+                                  <MenuItem
+                                    disabled={isBusy}
+                                    onSelect={() => handleToggleStatus(site)}
+                                  >
+                                    {isActive ? "Nonaktifkan" : "Aktifkan"}
+                                  </MenuItem>
+                                  <MenuDivider />
+                                  <MenuItem
+                                    danger
+                                    icon={Trash2}
+                                    disabled={isBusy}
+                                    onSelect={() => setSiteToDelete(site)}
+                                  >
+                                    Hapus situs
+                                  </MenuItem>
+                                </Menu>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                )}
+              </table>
+            </div>
+
+            {filteredSites.length > 0 && (
+              <Pagination
+                page={currentPage}
+                pageSize={pageSize}
+                total={filteredSites.length}
+                pageSizeOptions={[10, 25, 50]}
+                onChange={({ page: nextPage, pageSize: nextSize }) => {
+                  setPage(nextPage);
+                  setPageSize(nextSize);
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
 

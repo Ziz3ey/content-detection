@@ -3,29 +3,38 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
+  Code2,
   Download,
   ExternalLink,
   FileDown,
   FileSearch,
   GitCompare,
   Globe2,
+  Lightbulb,
   MoreHorizontal,
   RotateCw,
   ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 import { formatTime } from "../../formatters.js";
+import { markScanAsException } from "../../api.js";
 import {
   Alert,
   Badge,
   Button,
   Card,
   EmptyState,
+  Field,
+  Input,
   Menu,
   MenuItem,
+  Modal,
   PageHeader,
   SegmentedControl,
+  Select,
   Spinner,
   StatusBadge,
+  Textarea,
 } from "../../components/index.js";
 import {
   batchStatusLabel,
@@ -41,6 +50,13 @@ import {
   siteStatusTone,
   summarizeIndications,
 } from "./scanHelpers.js";
+import {
+  getDefacementRemediationGuide,
+  getLinkRemediationGuide,
+  getOfficialExceptionGuide,
+  getTextRemediationGuide,
+} from "./remediationGuides.js";
+import CodeLineViewerModal from "./CodeLineViewerModal.jsx";
 
 const LINK_ANOMALY_LABELS = {
   url_credentials: "Kredensial tertanam di URL",
@@ -123,7 +139,7 @@ function renderHighlightedSnippet(snippet, keyword) {
   );
 }
 
-function LocationMetaCell({ finding, pageUrl }) {
+function LocationMetaCell({ finding, pageUrl, onInspectCode }) {
   const loc = formatFindingLocation(finding, pageUrl);
   return (
     <div className="sd-location-box">
@@ -138,6 +154,67 @@ function LocationMetaCell({ finding, pageUrl }) {
         Path: {loc.path}
         {loc.charRange ? ` · Karakter ${loc.charRange}` : ""}
       </div>
+      <div className="sd-location-links">
+        {loc.textFragmentUrl && (
+          <a
+            href={loc.textFragmentUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="sd-jump-link sd-jump-link--web"
+            title="Buka halaman web langsung ke bagian teks yang terindikasi"
+          >
+            <ExternalLink size={12} aria-hidden="true" />
+            Buka &amp; Sorot
+          </a>
+        )}
+        {onInspectCode && (
+          <button
+            type="button"
+            className="sd-jump-link sd-jump-link--code"
+            onClick={() => onInspectCode(finding)}
+            title={loc.line ? `Buka blok kode HTML tepat pada baris ${loc.line}` : "Inspeksi blok kode sumber HTML"}
+          >
+            <Code2 size={12} aria-hidden="true" />
+            {loc.line ? `Blok Kode (Baris ${loc.line})` : "Lihat Kode"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RemediationGuideBox({ guide }) {
+  if (!guide) return null;
+  const toneClass =
+    guide.urgency === "Tinggi"
+      ? "sd-guide-box--danger"
+      : guide.urgency === "Info"
+        ? "sd-guide-box--info"
+        : "sd-guide-box--warning";
+  return (
+    <div className={`sd-guide-box ${toneClass}`} role="region" aria-label={guide.title}>
+      <div className="sd-guide-box__head">
+        <div className="sd-guide-box__title-wrap">
+          <Lightbulb size={15} aria-hidden="true" />
+          <span className="sd-guide-box__title">{guide.title}</span>
+        </div>
+        <Badge tone={guide.urgency === "Tinggi" ? "danger" : guide.urgency === "Info" ? "info" : "warning"}>
+          {guide.urgency === "Info" ? "Konten Resmi" : `Prioritas ${guide.urgency}`}
+        </Badge>
+      </div>
+      {guide.summary && <p className="sd-guide-box__summary">{guide.summary}</p>}
+      {guide.quickCheck && (
+        <div className="sd-guide-box__quick">
+          <strong>Cara Cepat Menemukan:</strong> {guide.quickCheck}
+        </div>
+      )}
+      {Array.isArray(guide.steps) && guide.steps.length > 0 && (
+        <ol className="sd-guide-box__steps">
+          {guide.steps.map((step, idx) => (
+            <li key={`step-${idx}`}>{step}</li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
@@ -191,10 +268,21 @@ function evaluatePageState(page) {
     };
   }
   if (summary.total > 0) {
+    if (page?.exceptionInfo) {
+      return {
+        status: "clean",
+        label: `Dikecualikan (Resmi) · ${summary.total}`,
+        totalFindings: summary.total,
+        isExcluded: true,
+        crawlSucceeded: true,
+        issues,
+      };
+    }
     return {
       status: "indicated",
       label: `Terindikasi · ${summary.total}`,
       totalFindings: summary.total,
+      isExcluded: false,
       crawlSucceeded: true,
       issues,
     };
@@ -311,10 +399,12 @@ function summarizeDetectorAcrossPages(title, pages) {
   };
 }
 
-function PageFindingsContent({ page }) {
+function PageFindingsContent({ page, onInspectCode, onOpenExceptionModal }) {
   const crawl = page.crawl || {};
   const issues = extractPageIssues(page);
   const crawlSucceeded = !issues.isCrawlFailed && (crawl.success === true || crawl.status === "success");
+  const hasAnyFindings = summarizeIndications(page).total > 0;
+  const exceptionInfo = page.exceptionInfo || null;
 
   const textBadge = resolveDetectorBadge(crawlSucceeded, page.textDetection, page.textDetectionStatus);
   const linkBadge = resolveDetectorBadge(crawlSucceeded, page.linkDetection, page.linkDetectionStatus);
@@ -357,6 +447,52 @@ function PageFindingsContent({ page }) {
           </a>
         )}
       </div>
+
+      {/* Pemberitahuan Konten Resmi Diskominfotik (Pengecualian / Whitelist) */}
+      {exceptionInfo ? (
+        <div className="sd-official-banner" role="status" aria-label="Pemberitahuan Konten Resmi Diskominfotik">
+          <div className="sd-official-banner__head">
+            <div className="sd-official-banner__title-wrap">
+              <ShieldCheck size={18} aria-hidden="true" />
+              <div>
+                <h4 className="sd-official-banner__title">
+                  Pengecualian: Konten Resmi {exceptionInfo.uploaderUnit || "Diskominfotik"}
+                </h4>
+                <p className="sd-official-banner__sub">
+                  {exceptionInfo.title}
+                </p>
+              </div>
+            </div>
+            <Badge tone="info">Konten Resmi Diskominfotik</Badge>
+          </div>
+          <p className="sd-official-banner__reason">
+            <strong>Keterangan:</strong> {exceptionInfo.reason}
+          </p>
+          <div className="sd-official-banner__meta">
+            <span>Unit Pengunggah: <strong>{exceptionInfo.uploaderUnit || "Diskominfotik"}</strong></span>
+            {exceptionInfo.uploaderName && (
+              <span>Petugas/Pengunggah: <strong>{exceptionInfo.uploaderName}</strong></span>
+            )}
+            <span>Tipe Pencocokan: <strong>{exceptionInfo.matchType === "prefix" ? "Awalan URL (Prefix)" : "URL Spesifik (Exact)"}</strong></span>
+          </div>
+          <RemediationGuideBox guide={getOfficialExceptionGuide(exceptionInfo)} />
+        </div>
+      ) : hasAnyFindings && page.id && onOpenExceptionModal ? (
+        <div className="sd-exception-cta">
+          <div className="sd-exception-cta__text">
+            <strong>Apakah konten ini unggahan resmi Diskominfotik?</strong>{" "}
+            Jika artikel/berita edukasi resmi mengandung kata kunci (seperti judi online/pornografi), tandai sebagai pengecualian agar sistem menampilkan pemberitahuan konten resmi.
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={ShieldCheck}
+            onClick={() => onOpenExceptionModal(page)}
+          >
+            Tandai Konten Resmi Diskominfotik
+          </Button>
+        </div>
+      ) : null}
 
       {/* Peringatan Keamanan SSL/TLS jika ditemukan kendala koneksi/sertifikat */}
       {(() => {
@@ -494,7 +630,11 @@ function PageFindingsContent({ page }) {
                         <code className="sd-mono-code">{finding.detail || "—"}</code>
                       </td>
                       <td data-label="Lokasi temuan">
-                        <LocationMetaCell finding={finding} pageUrl={page.url} />
+                        <LocationMetaCell
+                          finding={finding}
+                          pageUrl={page.url}
+                          onInspectCode={onInspectCode ? (f) => onInspectCode(page, f) : null}
+                        />
                       </td>
                       <td data-label="Cuplikan konteks">
                         <SnippetCell
@@ -509,6 +649,22 @@ function PageFindingsContent({ page }) {
                 })}
               </tbody>
             </table>
+            {!exceptionInfo && textFindings.length > 0 && (
+              <div className="sd-guide-list">
+                {Array.from(
+                  new Map(textFindings.map((f) => [f.category || f.label, f])).values(),
+                ).map((sample, sIdx) => (
+                  <RemediationGuideBox
+                    key={`tguide-${sample.category || sIdx}`}
+                    guide={getTextRemediationGuide(
+                      sample.category || sample.label,
+                      sample.detail,
+                      formatFindingLocation(sample, page.url),
+                    )}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -553,7 +709,11 @@ function PageFindingsContent({ page }) {
                       </td>
                       <td data-label="Teks jangkar">{finding.anchorText || "—"}</td>
                       <td data-label="Lokasi temuan">
-                        <LocationMetaCell finding={finding} pageUrl={page.url} />
+                        <LocationMetaCell
+                          finding={finding}
+                          pageUrl={page.url}
+                          onInspectCode={onInspectCode ? (f) => onInspectCode(page, f) : null}
+                        />
                       </td>
                       <td data-label="Jenis anomali">
                         <div>{formatLinkAnomaly(finding.label)}</div>
@@ -566,6 +726,24 @@ function PageFindingsContent({ page }) {
                 })}
               </tbody>
             </table>
+            {!exceptionInfo && linkFindings.length > 0 && (
+              <div className="sd-guide-list">
+                {Array.from(
+                  new Map(linkFindings.map((f) => [f.label, f])).values(),
+                )
+                  .slice(0, 2)
+                  .map((sample, sIdx) => (
+                    <RemediationGuideBox
+                      key={`lguide-${sample.label || sIdx}`}
+                      guide={getLinkRemediationGuide(
+                        sample.label,
+                        sample.url,
+                        formatFindingLocation(sample, page.url),
+                      )}
+                    />
+                  ))}
+              </div>
+            )}
           </div>
         )}
       </section>
@@ -596,7 +774,11 @@ function PageFindingsContent({ page }) {
                 <dd>
                   <div>{finding.detail}</div>
                   <div style={{ marginTop: "6px" }}>
-                    <LocationMetaCell finding={finding} pageUrl={page.url} />
+                    <LocationMetaCell
+                      finding={finding}
+                      pageUrl={page.url}
+                      onInspectCode={onInspectCode ? (f) => onInspectCode(page, f) : null}
+                    />
                   </div>
                   {finding.snippet && (
                     <div style={{ marginTop: "6px" }}>
@@ -609,6 +791,14 @@ function PageFindingsContent({ page }) {
                       {finding.currentValue && <span>Saat ini: {finding.currentValue}</span>}
                       {finding.pattern && <span>Pola: {finding.pattern}</span>}
                     </div>
+                  )}
+                  {!exceptionInfo && (
+                    <RemediationGuideBox
+                      guide={getDefacementRemediationGuide(
+                        finding.label,
+                        formatFindingLocation(finding, page.url),
+                      )}
+                    />
                   )}
                 </dd>
               </div>
@@ -639,12 +829,67 @@ export function ScanDetail({
   resendingEmail = false,
   feedback = null,
   onClearFeedback,
+  onExceptionUpdated,
 }) {
   const [pageFilter, setPageFilter] = useState("all");
   const [expandedKeys, setExpandedKeys] = useState(() => new Set());
+  const [codeViewerTarget, setCodeViewerTarget] = useState(null);
+  const [exceptionTarget, setExceptionTarget] = useState(null);
+  const [excForm, setExcForm] = useState({
+    title: "",
+    reason: "",
+    uploaderUnit: "Diskominfotik",
+    uploaderName: "",
+    matchType: "exact",
+  });
+  const [excSaving, setExcSaving] = useState(false);
+  const [excError, setExcError] = useState("");
+  const [excSuccess, setExcSuccess] = useState("");
+  const [localExceptions, setLocalExceptions] = useState({});
+
+  const openExceptionModal = (page) => {
+    setExcError("");
+    setExcForm({
+      title: page?.crawl?.title || "Konten Resmi Diskominfotik",
+      reason: "Artikel/publikasi edukasi resmi yang diunggah oleh pihak Diskominfotik.",
+      uploaderUnit: "Diskominfotik",
+      uploaderName: "",
+      matchType: "exact",
+    });
+    setExceptionTarget(page);
+  };
+
+  const handleSaveException = async (e) => {
+    e.preventDefault();
+    if (!exceptionTarget?.id) return;
+    setExcSaving(true);
+    setExcError("");
+    try {
+      const res = await markScanAsException(exceptionTarget.id, excForm);
+      const info = res?.exceptionInfo || null;
+      if (info) {
+        setLocalExceptions((prev) => ({ ...prev, [exceptionTarget.id]: info }));
+      }
+      setExcSuccess(
+        `Halaman ${exceptionTarget.url} berhasil ditandai sebagai Konten Resmi Diskominfotik (Pengecualian).`,
+      );
+      setExceptionTarget(null);
+      if (onExceptionUpdated) onExceptionUpdated(res?.scan || null);
+    } catch (err) {
+      setExcError(err.message || "Gagal menyimpan pengecualian konten resmi.");
+    } finally {
+      setExcSaving(false);
+    }
+  };
 
   const hasBatch = Array.isArray(batchResults) && batchResults.length > 0;
-  const allPages = useMemo(() => (Array.isArray(pages) ? pages.filter(Boolean) : []), [pages]);
+  const allPages = useMemo(
+    () =>
+      (Array.isArray(pages) ? pages.filter(Boolean) : []).map((p) =>
+        p.id && localExceptions[p.id] ? { ...p, exceptionInfo: localExceptions[p.id] } : p,
+      ),
+    [pages, localExceptions],
+  );
   const primaryPage = allPages[0] || null;
   const primaryUrl = primaryPage?.url || batchResults?.[0]?.url || "";
 
@@ -760,6 +1005,7 @@ export function ScanDetail({
 
   // Hitung ringkasan keseluruhan halaman
   const indicatedPagesCount = pageEvaluations.filter((e) => e.evalResult.status === "indicated").length;
+  const excludedPagesCount = pageEvaluations.filter((e) => e.evalResult.isExcluded).length;
   const cleanPagesCount = pageEvaluations.filter((e) => e.evalResult.status === "clean").length;
   const failedPagesCount = failedEntries.length;
   const warningPagesCount = pageEvaluations.filter(
@@ -777,6 +1023,9 @@ export function ScanDetail({
   } else if (indicatedPagesCount > 0) {
     overallStatus = "indicated";
     overallLabel = "Terindikasi";
+  } else if (excludedPagesCount > 0 && failedPagesCount === 0) {
+    overallStatus = "clean";
+    overallLabel = "Dikecualikan (Resmi Diskominfotik)";
   } else if (allPages.length > 0 && failedPagesCount === allPages.length) {
     overallStatus = "failed";
     overallLabel = "Gagal";
@@ -936,6 +1185,21 @@ export function ScanDetail({
         </Alert>
       )}
 
+      {excSuccess && (
+        <Alert tone="info" title="Pengecualian Konten Resmi Tersimpan" onClose={() => setExcSuccess("")}>
+          {excSuccess}
+        </Alert>
+      )}
+
+      {excludedPagesCount > 0 && (
+        <Alert
+          tone="info"
+          title={`${excludedPagesCount} halaman terdeteksi sebagai Konten Resmi Diskominfotik (Dikecualikan)`}
+        >
+          Meskipun sistem mendeteksi kata kunci indikator, halaman ini telah diverifikasi sebagai unggahan resmi instansi (bukan peretasan/susupan). Detail alasan dan unit pengunggah ditampilkan di dalam masing-masing halaman.
+        </Alert>
+      )}
+
       {/* 2. Baris Meta */}
       <Card padding="md" className="sd-meta-card">
         <dl className="sd-meta-grid">
@@ -958,8 +1222,15 @@ export function ScanDetail({
             </dd>
           </div>
           <div className="sd-meta-item sd-meta-item--wide">
-            <dt className="sd-meta-label">Petugas</dt>
-            <dd className="sd-meta-value">{officerEmail || "—"}</dd>
+            <dt className="sd-meta-label">Petugas (Email Laporan)</dt>
+            <dd className="sd-meta-value">
+              {officerEmail || "—"}
+              {primaryPage?.initiatedBy && (
+                <div className="sd-meta-sub">
+                  Akun pemicu: <code>{primaryPage.initiatedBy}</code>
+                </div>
+              )}
+            </dd>
           </div>
           <div className="sd-meta-item">
             <dt className="sd-meta-label">Status HTTP</dt>
@@ -1298,7 +1569,13 @@ export function ScanDetail({
                       </span>
                     </button>
 
-                    {isExpanded && <PageFindingsContent page={page} />}
+                    {isExpanded && (
+                      <PageFindingsContent
+                        page={page}
+                        onInspectCode={(p, f) => setCodeViewerTarget({ page: p, finding: f })}
+                        onOpenExceptionModal={openExceptionModal}
+                      />
+                    )}
                   </div>
                 );
               })}
@@ -1311,6 +1588,87 @@ export function ScanDetail({
       <p className="sd-footnote">
         Hasil merupakan indikasi berdasarkan aturan yang tersedia dan perlu ditinjau petugas.
       </p>
+
+      {/* Modal Inspeksi Blok Kode & Baris HTML */}
+      <CodeLineViewerModal
+        open={Boolean(codeViewerTarget)}
+        onClose={() => setCodeViewerTarget(null)}
+        scanId={codeViewerTarget?.page?.id || null}
+        pageUrl={codeViewerTarget?.page?.url || ""}
+        finding={codeViewerTarget?.finding || null}
+      />
+
+      {/* Modal Tandai Konten Resmi Diskominfotik */}
+      <Modal
+        open={Boolean(exceptionTarget)}
+        onClose={() => !excSaving && setExceptionTarget(null)}
+        title="Tandai sebagai Konten Resmi Diskominfotik"
+      >
+        <form className="sd-exc-form" onSubmit={handleSaveException}>
+          {excError && <Alert tone="danger">{excError}</Alert>}
+          <p className="sd-exc-desc">
+            Gunakan fitur ini jika halaman <strong>{exceptionTarget?.url}</strong> mengandung kata kunci terindikasi (seperti judi online, pornografi, atau penipuan) karena merupakan publikasi/edukasi resmi yang diunggah oleh Diskominfotik.
+          </p>
+          <Field label="Judul / Keterangan Konten Resmi" htmlFor="exc-title" required>
+            <Input
+              id="exc-title"
+              value={excForm.title}
+              onChange={(e) => setExcForm((p) => ({ ...p, title: e.target.value }))}
+              placeholder="Contoh: Siaran Pers Edukasi Bahaya Judi Online"
+              required
+            />
+          </Field>
+          <Field label="Alasan Pengecualian" htmlFor="exc-reason" required>
+            <Textarea
+              id="exc-reason"
+              rows={3}
+              value={excForm.reason}
+              onChange={(e) => setExcForm((p) => ({ ...p, reason: e.target.value }))}
+              placeholder="Jelaskan mengapa konten ini merupakan unggahan resmi yang aman..."
+              required
+            />
+          </Field>
+          <Field label="Unit Pengunggah" htmlFor="exc-unit">
+            <Input
+              id="exc-unit"
+              value={excForm.uploaderUnit}
+              onChange={(e) => setExcForm((p) => ({ ...p, uploaderUnit: e.target.value }))}
+              placeholder="Diskominfotik / Bidang IKP"
+            />
+          </Field>
+          <Field label="Nama Petugas Pengunggah (Opsional)" htmlFor="exc-uploader">
+            <Input
+              id="exc-uploader"
+              value={excForm.uploaderName}
+              onChange={(e) => setExcForm((p) => ({ ...p, uploaderName: e.target.value }))}
+              placeholder="Nama pengunggah konten resmi"
+            />
+          </Field>
+          <Field label="Cakupan URL" htmlFor="exc-match">
+            <Select
+              id="exc-match"
+              value={excForm.matchType}
+              onChange={(e) => setExcForm((p) => ({ ...p, matchType: e.target.value }))}
+            >
+              <option value="exact">Hanya URL ini (Exact Match)</option>
+              <option value="prefix">Semua halaman di bawah URL ini (Prefix)</option>
+            </Select>
+          </Field>
+          <div className="sd-exc-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={excSaving}
+              onClick={() => setExceptionTarget(null)}
+            >
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" loading={excSaving} icon={ShieldCheck}>
+              Simpan Pengecualian Resmi
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }

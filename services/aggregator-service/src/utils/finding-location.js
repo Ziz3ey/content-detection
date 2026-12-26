@@ -452,6 +452,76 @@ function findAnchorForLink(htmlIndex, targetUrl, pageUrl) {
   return exact || null;
 }
 
+function buildTextFragmentUrl(pageUrl, snippet, pattern) {
+  if (!pageUrl || typeof pageUrl !== "string") return null;
+  let base;
+  try {
+    const parsed = new URL(pageUrl);
+    parsed.hash = "";
+    base = parsed.href;
+  } catch {
+    return null;
+  }
+
+  let fragment = "";
+  const cleanPattern = String(pattern || "").replace(/\s+/g, " ").trim();
+  const cleanSnippet = String(snippet || "").replace(/^\.\.\.|\.\.\.$/g, "").replace(/\s+/g, " ").trim();
+
+  if (cleanSnippet && cleanPattern) {
+    const lowerSnippet = cleanSnippet.toLowerCase();
+    const lowerPattern = cleanPattern.toLowerCase();
+    const idx = lowerSnippet.indexOf(lowerPattern);
+    if (idx >= 0) {
+      const start = Math.max(0, idx - 20);
+      const end = Math.min(cleanSnippet.length, idx + cleanPattern.length + 20);
+      let phrase = cleanSnippet.slice(start, end).trim();
+      // Trim partial edge words so text fragment matching is reliable in browsers
+      if (start > 0) {
+        const sp = phrase.indexOf(" ");
+        if (sp > 0 && sp < idx - start) phrase = phrase.slice(sp + 1).trim();
+      }
+      if (end < cleanSnippet.length) {
+        const lastSp = phrase.lastIndexOf(" ");
+        if (lastSp > (idx - start) + cleanPattern.length) phrase = phrase.slice(0, lastSp).trim();
+      }
+      fragment = phrase || cleanPattern;
+    } else {
+      fragment = cleanPattern;
+    }
+  } else {
+    fragment = cleanPattern || cleanSnippet.slice(0, 60);
+  }
+
+  if (!fragment) return null;
+  return `${base}#:~:text=${encodeURIComponent(fragment)}`;
+}
+
+function extractCodeContext(rawHtml, targetLine, radius = 3) {
+  if (!rawHtml || typeof rawHtml !== "string" || !Number.isInteger(targetLine) || targetLine < 1) {
+    return null;
+  }
+  const allLines = rawHtml.split(/\r?\n/);
+  if (targetLine > allLines.length) return null;
+  const startLine = Math.max(1, targetLine - radius);
+  const endLine = Math.min(allLines.length, targetLine + radius);
+  const lines = [];
+  for (let ln = startLine; ln <= endLine; ln += 1) {
+    const raw = allLines[ln - 1] ?? "";
+    lines.push({
+      number: ln,
+      text: raw.length > 400 ? `${raw.slice(0, 400)}...` : raw,
+      isHighlight: ln === targetLine,
+    });
+  }
+  return {
+    startLine,
+    endLine,
+    highlightLine: targetLine,
+    totalLines: allLines.length,
+    lines,
+  };
+}
+
 function enrichDetectionsWithLocation({ page = {}, detections = {} }) {
   if (!detections || typeof detections !== "object") {
     return detections;
@@ -491,17 +561,23 @@ function enrichDetectionsWithLocation({ page = {}, detections = {} }) {
           buildTextSnippet(rawText, pattern, match?.start, match?.end) ||
           null;
         const htmlMatch = findPatternOccurrenceInHtml(htmlIndex, pattern, occIndex);
+        const lineNum = htmlMatch?.line ?? null;
+        const textFragmentUrl = buildTextFragmentUrl(pageUrl, snippet || htmlMatch?.text, pattern);
+        const codeBlock = lineNum ? extractCodeContext(rawHtml, lineNum, 3) : null;
         const location = match?.location || {
           url: pageUrl,
           path: pagePath,
           section: htmlMatch?.section || "Konten Halaman",
           selector: htmlMatch?.selector || null,
-          line: htmlMatch?.line ?? null,
+          line: lineNum,
           charRange,
+          textFragmentUrl,
+          viewSourceUrl: pageUrl ? `view-source:${pageUrl}` : null,
+          ...(codeBlock ? { codeBlock } : {}),
           label: formatLocationLabel({
             section: htmlMatch?.section || "Konten Halaman",
             selector: htmlMatch?.selector || null,
-            line: htmlMatch?.line ?? null,
+            line: lineNum,
             path: pagePath,
             charRange,
           }),
@@ -534,16 +610,22 @@ function enrichDetectionsWithLocation({ page = {}, detections = {} }) {
 
       const anchor = findAnchorForLink(htmlIndex, link.url, pageUrl);
       const anchorText = link.anchorText || anchor?.anchorText || null;
+      const lineNum = anchor?.line ?? null;
+      const textFragmentUrl = buildTextFragmentUrl(pageUrl, anchorText, anchorText || link.url);
+      const codeBlock = lineNum ? extractCodeContext(rawHtml, lineNum, 3) : null;
       const location = link.location || {
         url: pageUrl,
         path: pagePath,
         section: anchor?.section || "Tautan Halaman",
         selector: anchor?.selector || null,
-        line: anchor?.line ?? null,
+        line: lineNum,
+        textFragmentUrl,
+        viewSourceUrl: pageUrl ? `view-source:${pageUrl}` : null,
+        ...(codeBlock ? { codeBlock } : {}),
         label: formatLocationLabel({
           section: anchor?.section || "Tautan Halaman",
           selector: anchor?.selector || null,
-          line: anchor?.line ?? null,
+          line: lineNum,
           path: pagePath,
         }),
       };
@@ -596,12 +678,17 @@ function enrichDetectionsWithLocation({ page = {}, detections = {} }) {
         snippet = snippet || buildTextSnippet(rawText, ind.pattern, -1, -1) || htmlMatch?.text || null;
       }
 
+      const textFragmentUrl = buildTextFragmentUrl(pageUrl, snippet, ind.pattern || snippet);
+      const codeBlock = line ? extractCodeContext(rawHtml, line, 3) : null;
       const location = ind.location || {
         url: pageUrl,
         path: pagePath,
         section,
         selector,
         line,
+        textFragmentUrl,
+        viewSourceUrl: pageUrl ? `view-source:${pageUrl}` : null,
+        ...(codeBlock ? { codeBlock } : {}),
         label: formatLocationLabel({ section, selector, line, path: pagePath }),
       };
 
@@ -626,7 +713,9 @@ function enrichDetectionsWithLocation({ page = {}, detections = {} }) {
 
 module.exports = {
   buildHtmlContextIndex,
+  buildTextFragmentUrl,
   buildTextSnippet,
   enrichDetectionsWithLocation,
+  extractCodeContext,
   safePagePath,
 };
